@@ -19,6 +19,8 @@ jobs:
           ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1 output/demo.mp4
       - run: python3 render_acceptance.py output/demo.mp4 --scenes 2
       - run: python3 benchmarks/local_render.py
+      - run: pip install -r requirements-visual.txt
+      - run: python3 benchmarks/visual_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: sample-video

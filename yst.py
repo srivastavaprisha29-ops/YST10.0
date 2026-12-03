@@ -47,6 +47,11 @@ def main(argv=None):
     storyboard.add_argument("--project-id", required=True)
     storyboard.add_argument("--parent-revision")
     storyboard.add_argument("--output", type=Path, required=True)
+    shots = commands.add_parser("render-shots", help="Render verified local shot assets")
+    shots.add_argument("bundle", type=Path)
+    shots.add_argument("--root", type=Path, required=True)
+    shots.add_argument("--mapping", type=Path, required=True)
+    shots.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -87,6 +92,11 @@ def main(argv=None):
             bundle = export(json.loads(args.draft_file.read_text(encoding="utf-8")),args.project_id,args.parent_revision)
             args.output.parent.mkdir(parents=True,exist_ok=True)
             args.output.write_text(json.dumps(bundle,indent=2),encoding="utf-8")
+            return 0
+        if args.command == "render-shots":
+            from visual_pipeline import render_shots
+            result = render_shots(json.loads(args.bundle.read_text()),args.root,json.loads(args.mapping.read_text()),args.output)
+            (args.output/"clips.json").write_text(json.dumps(result,indent=2))
             return 0
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
