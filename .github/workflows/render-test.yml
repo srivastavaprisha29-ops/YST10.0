@@ -5,9 +5,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
-      - run: python3 engine.py examples/storyboard.json output/demo.mp4
-      - run: ffprobe -v error -show_streams output/demo.mp4 && test -s output/demo.srt
+      - run: python3 yst.py validate examples/production-manifest.json
+      - run: python3 yst.py render examples/production-manifest.json --output output/demo.mp4
+      - run: |
+          test -s output/demo.mp4
+          test -s output/demo.srt
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 output/demo.mp4
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1 output/demo.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: sample-video
