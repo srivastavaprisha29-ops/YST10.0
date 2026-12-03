@@ -16,6 +16,10 @@ def main(argv=None):
     render = commands.add_parser("render", help="Render a local narrated MP4")
     render.add_argument("manifest", type=Path)
     render.add_argument("--output", type=Path, required=True)
+    verify = commands.add_parser("verify-assets", help="Verify referenced local assets")
+    verify.add_argument("manifest", type=Path)
+    verify.add_argument("--root", type=Path, required=True)
+    verify.add_argument("--mapping", type=Path, required=True)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -24,6 +28,10 @@ def main(argv=None):
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
             print(json.dumps({"valid": True, "scene_count": len(manifest["scenes"]), "schema_version": manifest["schema_version"]}))
+        elif args.command == "verify-assets":
+            from asset_integrity import verify_assets
+            mapping = json.loads(args.mapping.read_text(encoding="utf-8"))
+            print(json.dumps(verify_assets(manifest, args.root, mapping)))
         else:
             from engine import render as render_video
             print(render_video(manifest["scenes"], args.output))
