@@ -1,0 +1,3 @@
+# Evidence discovery
+
+Use `python yst.py research "topic" --output output/evidence.json` with YST_USER_AGENT set to a descriptive application name and contact URL. Wikipedia provides excerpts; Crossref and OpenAlex provide scholarly discovery metadata. Metadata alone does not support factual claims. DOI deduplication preserves provider names but does not establish independent corroboration. All sources remain unverified. Provider failures are reported individually. Live provider access, rate limits and any future API-key requirements are not certified by fixture tests. The existing planner still consumes its original numeric-ID source format; integration follows in a later batch.
