@@ -58,6 +58,10 @@ def main(argv=None):
     stats.add_argument("--start", type=int, required=True)
     stats.add_argument("--end", type=int, required=True)
     stats.add_argument("--output", type=Path, required=True)
+    agent = commands.add_parser("investigate", help="Run bounded AI research tools")
+    agent.add_argument("topic")
+    agent.add_argument("--model", default="qwen2.5:7b")
+    agent.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -110,6 +114,14 @@ def main(argv=None):
             args.output.parent.mkdir(parents=True,exist_ok=True)
             args.output.write_text(json.dumps(result,indent=2),encoding="utf-8")
             return 0
+        if args.command == "investigate":
+            from ai_tools import run
+            agent = os.environ.get("YST_USER_AGENT","")
+            if not agent.strip(): raise ValueError("Set YST_USER_AGENT")
+            report = run(args.topic,agent,model=args.model)
+            args.output.parent.mkdir(parents=True,exist_ok=True)
+            args.output.write_text(json.dumps(report,indent=2),encoding="utf-8")
+            return 2 if report.get("status")=="budget_exhausted" else 0
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
             print(json.dumps({"valid": True, "scene_count": len(manifest["scenes"]), "schema_version": manifest["schema_version"]}))
