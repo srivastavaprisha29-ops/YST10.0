@@ -2,13 +2,14 @@ name: Local video smoke test
 on: [push, pull_request]
 jobs:
   render:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+      - run: mkdir -p output && python3 environment_check.py > output/environment.json
       - run: python3 yst.py validate examples/production-manifest.json
       - run: python3 yst.py render examples/production-manifest.json --output output/demo.mp4
       - run: |
