@@ -32,7 +32,7 @@ def openalex(topic,limit,agent,fetch=fetch_json):
     for item in fetch(url,agent).get("results",[]):
         if not item.get("display_name") or not item.get("id"):
             continue
-        result.append({"title":item["display_name"],"url":item.get("doi") or item["id"],"source_type":"scholarly_metadata","publisher":"unknown","excerpt":"","provider":"openalex","evidence_scope":"metadata_only"})
+        result.append({"title":item["display_name"],"url":item.get("doi") or item["id"],"source_type":"scholarly_metadata","publisher":"unknown","excerpt":"","provider":"openalex","evidence_scope":"metadata_only","published_date":item.get("publication_date")})
     return result
 
 def normalize(records):
@@ -55,7 +55,7 @@ def normalize(records):
         excerpt=record.get("excerpt","")
         if not isinstance(excerpt,str):
             raise ValueError("Invalid excerpt")
-        result[key]={"id":hashlib.sha256(key.encode()).hexdigest()[:24],"url":key,"title":title,"excerpt":excerpt,"source_type":record.get("source_type","unknown"),"publisher":record.get("publisher","unknown"),"providers":[provider],"evidence_scope":record.get("evidence_scope","excerpt" if excerpt else "metadata_only"),"review_status":"unverified","retrieved_at":datetime.now(timezone.utc).isoformat(),"excerpt_sha256":hashlib.sha256(excerpt.encode()).hexdigest(),"revision":record.get("revision")}
+        result[key]={"id":hashlib.sha256(key.encode()).hexdigest()[:24],"url":key,"title":title,"excerpt":excerpt,"source_type":record.get("source_type","unknown"),"publisher":record.get("publisher","unknown"),"providers":[provider],"evidence_scope":record.get("evidence_scope","excerpt" if excerpt else "metadata_only"),"review_status":"unverified","retrieved_at":datetime.now(timezone.utc).isoformat(),"excerpt_sha256":hashlib.sha256(excerpt.encode()).hexdigest(),"revision":record.get("revision"),"published_date":record.get("published_date")}
     return list(result.values())
 
 def discover(topic,limit,agent,adapters=None):
