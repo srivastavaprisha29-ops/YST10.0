@@ -25,6 +25,12 @@ def main(argv=None):
     research.add_argument("topic")
     research.add_argument("--limit", type=int, default=5)
     research.add_argument("--output", type=Path, required=True)
+    grounded = commands.add_parser("draft", help="Generate evidence-grounded draft")
+    grounded.add_argument("topic")
+    grounded.add_argument("--evidence", type=Path, required=True)
+    grounded.add_argument("--output", type=Path, required=True)
+    grounded.add_argument("--scenes", type=int, default=6)
+    grounded.add_argument("--model", default="qwen2.5:7b")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -40,6 +46,14 @@ def main(argv=None):
             args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(json.dumps({"sources": len(report["sources"]), "complete": report["complete"]}))
             return 0 if report["complete"] else 2
+        if args.command == "draft":
+            from grounded_planner import draft
+            evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+            report = draft(args.topic, evidence["sources"], args.scenes, args.model)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            print(json.dumps({"publication_ready": False, "needs_research": report["needs_research"]}))
+            return 0
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
             print(json.dumps({"valid": True, "scene_count": len(manifest["scenes"]), "schema_version": manifest["schema_version"]}))
