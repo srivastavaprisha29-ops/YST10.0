@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "yst-local-demo",
+    "title": "A Short Introduction to Computing"
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "title": "The future of computing",
+      "narration": "Computing is changing how we work, learn, and communicate.",
+      "source_ids": []
+    },
+    {
+      "id": "efficiency",
+      "title": "Efficiency matters",
+      "narration": "Efficient systems can reduce wasted resources and improve performance.",
+      "source_ids": []
+    }
+  ]
+}
