@@ -2,6 +2,7 @@
 import argparse
 import json
 import logging
+import os
 import subprocess
 from pathlib import Path
 
@@ -20,11 +21,25 @@ def main(argv=None):
     verify.add_argument("manifest", type=Path)
     verify.add_argument("--root", type=Path, required=True)
     verify.add_argument("--mapping", type=Path, required=True)
+    research = commands.add_parser("research", help="Discover evidence across providers")
+    research.add_argument("topic")
+    research.add_argument("--limit", type=int, default=5)
+    research.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
     try:
         log.info('command=%s stage=validate', args.command)
+        if args.command == "research":
+            from evidence import discover
+            agent = os.environ.get("YST_USER_AGENT", "")
+            if not agent.strip():
+                raise ValueError("Set YST_USER_AGENT to a descriptive application name and contact URL")
+            report = discover(args.topic, args.limit, agent)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            print(json.dumps({"sources": len(report["sources"]), "complete": report["complete"]}))
+            return 0 if report["complete"] else 2
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
             print(json.dumps({"valid": True, "scene_count": len(manifest["scenes"]), "schema_version": manifest["schema_version"]}))
@@ -43,4 +58,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
