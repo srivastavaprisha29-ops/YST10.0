@@ -1,0 +1,3 @@
+# Evidence triage
+
+Source assessments expose excerpt integrity, source type, publisher, review state and publication age when available. Missing publication dates are flagged, not invented. Claim assessments require exact excerpt quotations and known source IDs. Support and contradiction labels are supplied by callers, not inferred by this module. Distinct hosts are descriptive and do not establish independent corroboration. Metadata-only sources cannot qualify as substantive evidence. All supported claims still require semantic review. This module never certifies truth. Automated extraction, planner integration and live provider validation remain future work.
