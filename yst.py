@@ -42,6 +42,11 @@ def main(argv=None):
     produce.add_argument("--style", default="documentary")
     produce.add_argument("--model", default="qwen2.5:7b")
     produce.add_argument("--research-rounds", type=int, default=0)
+    storyboard = commands.add_parser("storyboard", help="Export draft storyboard bundle")
+    storyboard.add_argument("draft_file", type=Path)
+    storyboard.add_argument("--project-id", required=True)
+    storyboard.add_argument("--parent-revision")
+    storyboard.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -76,6 +81,12 @@ def main(argv=None):
             report = produce(spec,evidence["sources"],model=args.model,max_rounds=args.research_rounds,research=lambda q: discover(q,5,agent))
             args.output.parent.mkdir(parents=True,exist_ok=True)
             args.output.write_text(json.dumps(report,indent=2),encoding="utf-8")
+            return 0
+        if args.command == "storyboard":
+            from storyboard import export
+            bundle = export(json.loads(args.draft_file.read_text(encoding="utf-8")),args.project_id,args.parent_revision)
+            args.output.parent.mkdir(parents=True,exist_ok=True)
+            args.output.write_text(json.dumps(bundle,indent=2),encoding="utf-8")
             return 0
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
