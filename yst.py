@@ -52,6 +52,10 @@ def main(argv=None):
     shots.add_argument("--root", type=Path, required=True)
     shots.add_argument("--mapping", type=Path, required=True)
     shots.add_argument("--output", type=Path, required=True)
+    procedural = commands.add_parser("procedural", help="Render structured procedural visuals")
+    procedural.add_argument("spec", type=Path)
+    procedural.add_argument("--output", type=Path, required=True)
+    procedural.add_argument("--seconds", type=float, default=3)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -97,6 +101,11 @@ def main(argv=None):
             from visual_pipeline import render_shots
             result = render_shots(json.loads(args.bundle.read_text()),args.root,json.loads(args.mapping.read_text()),args.output)
             (args.output/"clips.json").write_text(json.dumps(result,indent=2))
+            return 0
+        if args.command == "procedural":
+            from procedural_visual import render
+            args.output.parent.mkdir(parents=True,exist_ok=True)
+            render(json.loads(args.spec.read_text()),args.output,seconds=args.seconds)
             return 0
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
