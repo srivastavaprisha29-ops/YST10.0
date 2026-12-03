@@ -64,4 +64,16 @@ Do not commit API keys, provider tokens, payments credentials or private user in
 
 ## Status
 
-**Planning baseline.** Functional video generation has not yet been implemented or benchmarked.
+**Prototype implementation exists:** Python-based local narrated slide rendering, research discovery, a local Ollama storyboard planner, and deterministic animation utilities. The full studio/web application, commercial integrations, independent quality validation, and the six-hour throughput target remain unimplemented/unverified.
+
+### Run the local demo
+
+Prerequisites: Python 3.12+, FFmpeg (including `libx264` and `drawtext`), `espeak-ng`, and fonts usable by FFmpeg. On Ubuntu: `sudo apt-get install ffmpeg espeak-ng fonts-dejavu-core`.
+
+```bash
+python3 yst.py validate examples/production-manifest.json
+python3 yst.py render examples/production-manifest.json --output output/demo.mp4
+python3 -m unittest discover -s tests
+```
+
+The example produces `output/demo.mp4` and `output/demo.srt` with no paid API calls. See [production manifest](docs/production-manifest.md) for versioning, validation rules and limitations. Existing `engine.py` usage with a plain scene array remains supported. The local renderer does **not** yet produce professional cinematic footage, align word-level captions, or deliver a multi-track editing workspace. Validate actual render quality in GitHub Actions artifacts and on your target machine.
