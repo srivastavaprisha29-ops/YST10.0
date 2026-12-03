@@ -1,0 +1,2 @@
+# AI tool orchestration
+The local Ollama model proposes JSON tool requests. The host allows only research, World Bank statistics and bounded decimal arithmetic. Results are returned to the model with trace IDs; final references must identify successful calls. The default budget is six calls. No arbitrary code or shell execution is exposed. This is prompt-based orchestration, not a native provider tool API. Evidence references do not prove entailment; the model can still omit citations or misinterpret results. Live model and provider validation remain pending.
