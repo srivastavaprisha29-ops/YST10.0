@@ -6,6 +6,7 @@ preserves compatibility with the existing scene-list demo.
 import json
 import math
 from pathlib import Path
+from media_schema import validate_assets, validate_shots
 
 SCHEMA_VERSION = "1.0"
 MAX_SCENES = 100
@@ -31,7 +32,9 @@ def validate_manifest(data):
     scenes = data.get("scenes")
     if not isinstance(scenes, list) or not 1 <= len(scenes) <= MAX_SCENES:
         raise ValueError("scenes must contain 1 to 100 items")
-    normalized, ids = [], set()
+    assets = validate_assets(data.get('assets', []))
+    asset_ids = {a['id'] for a in assets}
+    normalized, ids, shot_ids = [], set(), set()
     for index, scene in enumerate(scenes, 1):
         if not isinstance(scene, dict):
             raise ValueError(f"scene {index} must be an object")
@@ -55,8 +58,9 @@ def validate_manifest(data):
             if type(duration) not in (float, int) or not math.isfinite(duration) or not 0 < duration <= 3600:
                 raise ValueError(f"Invalid duration_seconds in scene {sid}")
             item["duration_seconds"] = duration
+        item['shots'] = validate_shots(scene.get('shots', []), asset_ids, shot_ids, item.get('duration_seconds'))
         normalized.append(item)
-    return {"schema_version": SCHEMA_VERSION, "project": {"id": project_id, "title": project_title}, "scenes": normalized}
+    return {"schema_version": SCHEMA_VERSION, "project": {"id": project_id, "title": project_title}, "scenes": normalized, "assets": assets}
 
 
 def load_manifest(path):
