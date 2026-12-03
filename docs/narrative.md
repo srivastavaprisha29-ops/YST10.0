@@ -1,0 +1,3 @@
+# Narrative production
+
+The narrative brief allocates word budgets across hook, introduction (when applicable), development and conclusion. Short mode accepts 15–180 seconds and long mode 181–3600 seconds. These are product defaults, not platform eligibility rules. Duration is estimated from word count, not synthesized audio. The producer passes constraints to the grounded model and optionally retries research for up to five unresolved claims per round, at most three rounds. It stops when no new evidence appears. All output remains a draft. Live model performance, claim completeness, research relevance and actual timing require validation.

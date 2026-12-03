@@ -1,0 +1,3 @@
+# Storyboard export
+
+Run python yst.py storyboard output/script.json --project-id demo --output output/storyboard-bundle.json. The bundle includes a validated v1 manifest, shot-relative timing, asset requests, bibliography, claim reports and a content-addressed revision with optional parent hash. Extract the manifest member for the existing slide renderer. Shot segmentation uses a six-second maximum heuristic and repeats the scene prompt; camera and transition instructions are sidecar metadata, not executed. Requested assets are not acquired or approved. Parent hashes are syntactically checked, not resolved against a revision store. No publication approval is granted.
