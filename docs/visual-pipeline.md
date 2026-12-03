@@ -1,0 +1,3 @@
+# Local shot production
+
+Bind exactly one approved, hashed image asset to each storyboard shot and supply its relative path mapping. Run python yst.py render-shots bundle.json --root assets --mapping mapping.json --output output/clips. The local adapter executes hold, pan or slow push using Pillow and FFmpeg. Unsupported routes and transitions fail rather than silently substituting. Cache keys include input hash and render parameters; cached bytes are checked against a recorded digest. Cache metadata is not authenticated and the key does not yet include tool versions. Tests use a fake renderer; actual clip quality and codec validation remain pending. This produces separate silent clips, not a final narrated video. Rights metadata is not legal verification.
