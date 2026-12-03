@@ -1,0 +1,2 @@
+# Procedural visuals
+Use python yst.py procedural examples/procedural-chart.json --output output/chart.mp4. Supported kinds: bar, line, pie, sequential flow and seeded decorative particles. Charts accept explicit nonnegative values and labels, never invent data. Crossfade and slide are frame-level helpers, not yet timeline transitions. Chart labels may overlap at small resolutions or with long labels. Source verification, automatic routing, asset binding and full video assembly are not implemented here. No external API is needed.
