@@ -1,0 +1,3 @@
+# Layered motion graphics
+
+The Python API accepts a background image, prepared RGBA artwork and a layer specification. Image and text layers support z-order, position, rotation and opacity keyframes with smoothstep interpolation. Different layer speeds create parallax-like motion. No automatic segmentation, depth estimation or asset licensing is performed. Only trusted prepared inputs should be passed to this low-level API; production asset binding remains future work. The visual smoke benchmark renders original synthetic artwork and checks codec, dimensions, frame count and full decode. It does not establish aesthetic quality.
