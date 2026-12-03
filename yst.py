@@ -31,6 +31,17 @@ def main(argv=None):
     grounded.add_argument("--output", type=Path, required=True)
     grounded.add_argument("--scenes", type=int, default=6)
     grounded.add_argument("--model", default="qwen2.5:7b")
+    produce = commands.add_parser("produce-draft", help="Plan and generate a duration-aware draft")
+    produce.add_argument("topic")
+    produce.add_argument("--evidence", type=Path, required=True)
+    produce.add_argument("--output", type=Path, required=True)
+    produce.add_argument("--mode", choices=["short","long"], default="long")
+    produce.add_argument("--seconds", type=int, default=480)
+    produce.add_argument("--wpm", type=int, default=150)
+    produce.add_argument("--audience", default="general")
+    produce.add_argument("--style", default="documentary")
+    produce.add_argument("--model", default="qwen2.5:7b")
+    produce.add_argument("--research-rounds", type=int, default=0)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -53,6 +64,18 @@ def main(argv=None):
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(json.dumps({"publication_ready": False, "needs_research": report["needs_research"]}))
+            return 0
+        if args.command == "produce-draft":
+            from narrative import brief, produce
+            from evidence import discover
+            spec = brief(args.topic,args.mode,args.seconds,args.wpm,args.audience,args.style)
+            evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+            agent = os.environ.get("YST_USER_AGENT","")
+            if args.research_rounds and not agent.strip():
+                raise ValueError("Set YST_USER_AGENT for research refinement")
+            report = produce(spec,evidence["sources"],model=args.model,max_rounds=args.research_rounds,research=lambda q: discover(q,5,agent))
+            args.output.parent.mkdir(parents=True,exist_ok=True)
+            args.output.write_text(json.dumps(report,indent=2),encoding="utf-8")
             return 0
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
