@@ -52,6 +52,12 @@ def main(argv=None):
     shots.add_argument("--root", type=Path, required=True)
     shots.add_argument("--mapping", type=Path, required=True)
     shots.add_argument("--output", type=Path, required=True)
+    stats = commands.add_parser("statistics", help="Retrieve World Bank statistical observations")
+    stats.add_argument("country")
+    stats.add_argument("indicator")
+    stats.add_argument("--start", type=int, required=True)
+    stats.add_argument("--end", type=int, required=True)
+    stats.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s %(message)s')
     log = logging.getLogger('yst')
@@ -97,6 +103,12 @@ def main(argv=None):
             from visual_pipeline import render_shots
             result = render_shots(json.loads(args.bundle.read_text()),args.root,json.loads(args.mapping.read_text()),args.output)
             (args.output/"clips.json").write_text(json.dumps(result,indent=2))
+            return 0
+        if args.command == "statistics":
+            from statistics_evidence import world_bank
+            result = world_bank(args.country,args.indicator,args.start,args.end)
+            args.output.parent.mkdir(parents=True,exist_ok=True)
+            args.output.write_text(json.dumps(result,indent=2),encoding="utf-8")
             return 0
         manifest = load_manifest(args.manifest)
         if args.command == "validate":
