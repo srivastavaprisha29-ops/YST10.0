@@ -4,6 +4,7 @@ from narrative import brief,produce
 from script_audit import propose
 from grounded_planner import generate_json
 from statistics_evidence import fingerprint
+from correction import statistical_sources, improve
 
 def execute(topic,seconds,agent,model="qwen2.5:7b",max_calls=6,investigator=run,drafter=produce,generate=generate_json):
     investigation=investigator(topic,agent,model=model,max_calls=max_calls)
@@ -18,6 +19,8 @@ def execute(topic,seconds,agent,model="qwen2.5:7b",max_calls=6,investigator=run,
         elif record.get("tool")=="statistics":
             digest=result.get("sha256")
             if digest and fingerprint(result)==digest: series[digest]=result
+    for source in statistical_sources(series):
+        sources[source["id"]]=source
     output={"investigation":investigation,"sources":list(sources.values()),"series":series,"publication_ready":False}
     if not any(s.get("excerpt") for s in sources.values()):
         return dict(output,status="needs_evidence")
@@ -30,4 +33,5 @@ def execute(topic,seconds,agent,model="qwen2.5:7b",max_calls=6,investigator=run,
     except (ValueError,KeyError,TypeError,OSError,RuntimeError,ArithmeticError):
         report=audit(script,[],{})
         report["binding_error"]=True
-    return dict(output,status="review_required",draft=draft,script=script,audit=report)
+    correction=improve(script,report,series,generate,model)
+    return dict(output,status="review_required",draft=draft,script=script,audit=report,correction=correction)
