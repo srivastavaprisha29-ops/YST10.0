@@ -1,0 +1,2 @@
+# Unified research pipeline
+A pipeline job runs local AI investigation, collects research sources and digest-checked statistical series, generates a grounded draft, and audits its narration. Missing excerpts stop drafting. Binding errors fall back to unresolved numeric spans. Results are review-only; no automatic publication or correction. Statistical series are passed to the auditor, not converted into textual draft evidence. Fixture tests do not establish live model quality. Existing job recovery limitations apply.
