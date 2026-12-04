@@ -1,0 +1,15 @@
+# Frozen integrated release requirements
+Scope: local single-user topic-to-video studio. Public hosting and 360 minutes/day are not certified.
+| Requirement | State |
+|---|---|
+| Topic/project input | integrated, browser verification pending |
+| Live research/statistics | integrated, live provider validation pending |
+| Grounded script and correction review | integrated, live semantic validation pending |
+| Reviewed script to normalized narration | integrated in this branch, CI pending |
+| Automatic meaningful visuals | baseline text cards only; evidence charts and relevant imagery outstanding |
+| Synchronized video and subtitles | integrated in this branch, CI pending |
+| Preview and export | integrated in this branch, CI pending |
+| Persistent status and recovery | partial; retry and stage tracking, restart recovery outstanding |
+| Full browser acceptance | outstanding |
+| Live AI and human quality acceptance | outstanding |
+Manual dependencies: local runtime with FFmpeg/eSpeak/Ollama and a compatible model, research user agent, real neural voice assets with licensing if required, human review. No public deployment verified. No completion percentages until acceptance evidence is recorded.
