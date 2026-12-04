@@ -12,7 +12,7 @@ class Queue:
     def connect(self):
         return sqlite3.connect(self.path,timeout=10)
     def submit(self,project,kind,payload):
-        if kind not in ("research","draft"): raise ValueError("Unsupported job")
+        if kind not in ("research","draft","pipeline"): raise ValueError("Unsupported job")
         jid=uuid.uuid4().hex
         with closing(self.connect()) as db,db:
             db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,'queued',NULL,NULL)",(jid,project["id"],project["revision"],kind,json.dumps(payload,allow_nan=False)))

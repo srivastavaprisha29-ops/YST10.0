@@ -1,0 +1,37 @@
+"""Coordinate local research, grounded drafting and conservative numeric auditing."""
+from ai_tools import run
+from narrative import brief,produce
+from script_audit import propose
+from grounded_planner import generate_json
+from statistics_evidence import fingerprint
+from correction import statistical_sources, improve
+
+def execute(topic,seconds,agent,model="qwen2.5:7b",max_calls=6,investigator=run,drafter=produce,generate=generate_json):
+    investigation=investigator(topic,agent,model=model,max_calls=max_calls)
+    sources,series={},{}
+    for record in investigation.get("tool_results",[]):
+        if record.get("status")!="ok": continue
+        result=record.get("result")
+        if not isinstance(result,dict): continue
+        if record.get("tool")=="research":
+            for source in result.get("sources",[]):
+                if source.get("id"): sources[source["id"]]=source
+        elif record.get("tool")=="statistics":
+            digest=result.get("sha256")
+            if digest and fingerprint(result)==digest: series[digest]=result
+    for source in statistical_sources(series):
+        sources[source["id"]]=source
+    output={"investigation":investigation,"sources":list(sources.values()),"series":series,"publication_ready":False}
+    if not any(s.get("excerpt") for s in sources.values()):
+        return dict(output,status="needs_evidence")
+    spec=brief(topic,mode="short" if seconds<=180 else "long",seconds=seconds)
+    draft=drafter(spec,list(sources.values())[:100],model=model,max_rounds=0)
+    script="\n\n".join(s["narration"] for s in draft["draft"]["scenes"])
+    from script_audit import audit
+    try:
+        report=propose(script,series,generate,model) if series else audit(script,[],{})
+    except (ValueError,KeyError,TypeError,OSError,RuntimeError,ArithmeticError):
+        report=audit(script,[],{})
+        report["binding_error"]=True
+    correction=improve(script,report,series,generate,model)
+    return dict(output,status="review_required",draft=draft,script=script,audit=report,correction=correction)

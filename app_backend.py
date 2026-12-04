@@ -2,6 +2,7 @@
 import json
 import os
 from production_jobs import Queue
+from research_pipeline import execute
 from fastapi import BackgroundTasks
 from ai_tools import run
 from narrative import brief, produce
@@ -123,6 +124,10 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         return [{"id":rid,"revision":rev,"kind":kind,"stale":rev!=project["revision"],"report":json.loads(body)} for rid,rev,kind,body in rows]
     def execute_job(job):
         p=job["payload"]
+        if job["kind"]=="pipeline":
+            agent=os.environ.get("YST_USER_AGENT","")
+            if not agent.strip(): raise ValueError("Research user agent missing")
+            return execute(p["topic"],p["duration_seconds"],agent,model=p["model"],max_calls=p["max_calls"],investigator=investigator,drafter=drafter)
         if job["kind"]=="research":
             agent=os.environ.get("YST_USER_AGENT","")
             if not agent.strip(): raise ValueError("Research user agent missing")
@@ -131,7 +136,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         spec=brief(p["topic"],mode="short" if seconds<=180 else "long",seconds=seconds)
         return drafter(spec,p["sources"],model=p["model"],max_rounds=0)
     def drain():
-        while queue.work_once({"research":execute_job,"draft":execute_job}): pass
+        while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
@@ -142,6 +147,12 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     def queue_draft(pid:str,body:DraftInput,background:BackgroundTasks):
         p=read(pid)
         job=queue.submit(p,"draft",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/pipeline",status_code=202)
+    def queue_pipeline(pid:str,body:ResearchInput,background:BackgroundTasks):
+        p=read(pid)
+        job=queue.submit(p,"pipeline",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
         background.add_task(drain)
         return job
     @app.get("/jobs/{jid}")
