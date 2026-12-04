@@ -9,7 +9,7 @@ async function api(path,method="GET",body){
 }
 function action(id,fn){el(id).addEventListener("click",async()=>{if(busy)return;busy=true;const buttons=[...document.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);el("status").textContent="Working…";try{await fn();el("status").textContent="Completed";}catch(e){el("status").textContent="Error: "+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);el("apply").disabled=!generated;}});}
 function requireProject(){if(!project)throw Error("Save a project first");return "/projects/"+project.id;}
-function clearResults(){latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
+function clearResults(){videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
 function load(p){project=p;el("topic").value=p.topic;el("duration").value=p.duration_seconds;el("script").value=p.script;}
 async function refresh(){const rows=await api("/projects");el("projects").replaceChildren(new Option("New project",""));for(const p of rows)el("projects").add(new Option(p.topic,p.id));if(project)el("projects").value=project.id;}
 action("open",async()=>{const id=el("projects").value;if(!id)throw Error("Select a saved project");const p=await api("/projects/"+id);clearResults();load(p);});
@@ -64,3 +64,25 @@ action("retryJob",async()=>{if(!latestJob||latestJob.status!=="failed"||latestJo
 function useDraft(text){if(!pipelineResult||!latestJob||latestJob.revision!==project?.revision||!text)throw Error("No current draft available");if(el("script").value&&!confirm("Replace editor text?"))return;el("script").value=text;}
 action("useOriginal",async()=>useDraft(pipelineResult?.script));
 action("useCorrection",async()=>useDraft(pipelineResult?.correction?.candidate?.script));
+
+let videoJob=null;
+function clearVideo(){el("previewVideo").removeAttribute("src");el("previewVideo").load();for(const id of ["downloadVideo","downloadCaptions"])el(id).hidden=true;el("videoState").textContent="";}
+async function pollVideo(id){
+ clearVideo();
+ for(let i=0;i<300;i++){
+  const j=await api("/jobs/"+id);videoJob=j;
+  el("videoState").textContent=j.status+" "+(j.result?.stage||j.error||"")+(j.stale?" (older revision)":"");
+  if(j.status==="completed"){
+   const url="/jobs/"+id+"/media/";
+   el("previewVideo").src=url+"video.mp4";
+   for(const [key,name] of [["downloadVideo","video.mp4"],["downloadCaptions","captions.srt"]]){el(key).href=url+name;el(key).hidden=false;}
+   return;
+  }
+  if(j.status==="failed")return;
+  await new Promise(r=>setTimeout(r,2000));
+ }
+ el("videoState").textContent="Still running; refresh video job later.";
+}
+action("produceVideo",async()=>{savedConfig();if(!project.script.trim())throw Error("Save reviewed narration");if(!confirm("Generate a preview from this reviewed script?"))return;const j=await api(requireProject()+"/jobs/video?revision="+project.revision,"POST");await pollVideo(j.id);});
+action("resumeVideo",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="video");if(!j)throw Error("No video job");await pollVideo(j.id);});
+action("retryVideo",async()=>{if(!videoJob||videoJob.status!=="failed"||videoJob.stale)throw Error("No current failed video job");await api("/jobs/"+videoJob.id+"/retry","POST");await pollVideo(videoJob.id);});
