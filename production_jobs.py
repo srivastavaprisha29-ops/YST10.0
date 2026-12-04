@@ -26,6 +26,10 @@ class Queue:
         for key in ("payload","result"):
             if result[key] is not None: result[key]=json.loads(result[key])
         return result
+    def list_project(self,pid):
+        with closing(self.connect()) as db:
+            db.row_factory=sqlite3.Row
+            return [dict(r) for r in db.execute("SELECT id,project_id,revision,kind,status,error FROM jobs WHERE project_id=? ORDER BY rowid DESC LIMIT 100",(pid,))]
     def claim(self):
         with closing(self.connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
