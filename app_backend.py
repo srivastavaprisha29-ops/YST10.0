@@ -1,5 +1,8 @@
 """Local-first project API. Not intended for public multi-user deployment."""
 import json
+import os
+from ai_tools import run
+from narrative import brief, produce
 import sqlite3
 import uuid
 from pathlib import Path
@@ -26,7 +29,15 @@ class AuditInput(BaseModel):
     bindings: list[dict]=Field(max_length=10000)
     series: dict
 
-def create_app(db_path="output/projects.sqlite3",providers=None):
+class ResearchInput(BaseModel):
+    model: str=Field(default="qwen2.5:7b",max_length=100)
+    max_calls: int=Field(default=6,ge=1,le=12)
+
+class DraftInput(BaseModel):
+    sources: list[dict]=Field(max_length=100)
+    model: str=Field(default="qwen2.5:7b",max_length=100)
+
+def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run,drafter=produce):
     path=Path(db_path)
     path.parent.mkdir(parents=True,exist_ok=True)
     providers={"world_bank":world_bank,"imf":imf} if providers is None else providers
@@ -34,6 +45,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None):
         return sqlite3.connect(path,timeout=10)
     with closing(connect()) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, revision INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL)")
     app=FastAPI(title="YST Studio local API",version="0.1.0")
     def read(pid):
         with closing(connect()) as db:
@@ -76,4 +88,32 @@ def create_app(db_path="output/projects.sqlite3",providers=None):
         try: report=audit(project["script"],body.bindings,body.series)
         except (ValueError,KeyError,TypeError,ArithmeticError): raise HTTPException(422,"Invalid audit input")
         return {"project_id":pid,"revision":project["revision"],"audit":report}
+    def store_report(project,kind,report):
+        rid=uuid.uuid4().hex
+        with closing(connect()) as db, db:
+            db.execute("INSERT INTO reports VALUES (?,?,?,?,?)",(rid,project["id"],project["revision"],kind,json.dumps(report,allow_nan=False)))
+        return {"id":rid,"project_id":project["id"],"revision":project["revision"],"kind":kind,"report":report}
+    @app.post("/projects/{pid}/research")
+    def research_project(pid:str,body:ResearchInput):
+        project=read(pid)
+        agent=os.environ.get("YST_USER_AGENT","")
+        if not agent.strip(): raise HTTPException(503,"Research user agent not configured")
+        try: report=investigator(project["topic"],agent,model=body.model,max_calls=body.max_calls)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError,ArithmeticError): raise HTTPException(502,"Research failed")
+        return store_report(project,"research",report)
+    @app.post("/projects/{pid}/draft")
+    def draft_project(pid:str,body:DraftInput):
+        project=read(pid)
+        seconds=project["duration_seconds"]
+        try:
+            spec=brief(project["topic"],mode="short" if seconds<=180 else "long",seconds=seconds)
+            report=drafter(spec,body.sources,model=body.model,max_rounds=0)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError,ArithmeticError): raise HTTPException(502,"Draft generation failed")
+        return store_report(project,"draft",report)
+    @app.get("/projects/{pid}/reports")
+    def reports(pid:str):
+        project=read(pid)
+        with closing(connect()) as db:
+            rows=db.execute("SELECT id,revision,kind,body FROM reports WHERE project_id=? ORDER BY rowid DESC LIMIT 50",(pid,)).fetchall()
+        return [{"id":rid,"revision":rev,"kind":kind,"stale":rev!=project["revision"],"report":json.loads(body)} for rid,rev,kind,body in rows]
     return app
