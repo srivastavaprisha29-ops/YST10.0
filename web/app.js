@@ -1,5 +1,6 @@
 "use strict";
 const el=id=>document.getElementById(id);
+let latestJob=null,pipelineResult=null;
 let project=null,series={},generated=null,busy=false;
 const show=(id,data)=>{el(id).textContent=JSON.stringify(data,null,2)};
 async function api(path,method="GET",body){
@@ -8,12 +9,12 @@ async function api(path,method="GET",body){
 }
 function action(id,fn){el(id).addEventListener("click",async()=>{if(busy)return;busy=true;const buttons=[...document.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);el("status").textContent="Working…";try{await fn();el("status").textContent="Completed";}catch(e){el("status").textContent="Error: "+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);el("apply").disabled=!generated;}});}
 function requireProject(){if(!project)throw Error("Save a project first");return "/projects/"+project.id;}
-function clearResults(){series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
+function clearResults(){latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
 function load(p){project=p;el("topic").value=p.topic;el("duration").value=p.duration_seconds;el("script").value=p.script;}
 async function refresh(){const rows=await api("/projects");el("projects").replaceChildren(new Option("New project",""));for(const p of rows)el("projects").add(new Option(p.topic,p.id));if(project)el("projects").value=project.id;}
 action("open",async()=>{const id=el("projects").value;if(!id)throw Error("Select a saved project");const p=await api("/projects/"+id);clearResults();load(p);});
 action("new",async()=>{project=null;clearResults();el("topic").value="";el("duration").value=600;el("script").value="";el("projects").value="";});
-action("save",async()=>{const body={topic:el("topic").value,duration_seconds:Number(el("duration").value),script:el("script").value};load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;await refresh();});
+action("save",async()=>{const body={topic:el("topic").value,duration_seconds:Number(el("duration").value),script:el("script").value};load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;pipelineResult=null;await refresh();});
 action("research",async()=>{const data=await api(requireProject()+"/research","POST",{model:el("model").value});show("result",data);const sources=new Map();for(const t of data.report.tool_results||[])if(t.status==="ok"&&t.tool==="research")for(const s of t.result.sources||[])if(s.id)sources.set(s.id,s);if(sources.size)el("sources").value=JSON.stringify([...sources.values()],null,2);});
 action("stats",async()=>{const data=await api("/statistics","POST",{provider:el("provider").value,country:el("country").value,indicator:el("indicator").value,start:Number(el("start").value),end:Number(el("end").value)});series[data.sha256]=data;show("statistics",series);});
 action("draft",async()=>{generated=null;const data=await api(requireProject()+"/draft","POST",{sources:JSON.parse(el("sources").value),model:el("model").value});show("result",data);const scenes=data.report.draft?.scenes;if(Array.isArray(scenes))generated=scenes.map(s=>s.narration).join("\n\n");});
@@ -21,3 +22,45 @@ action("apply",async()=>{if(generated&&(!el("script").value||confirm("Replace cu
 action("audit",async()=>{if(project&&el("script").value!==project.script)throw Error("Save script edits before auditing");show("result",await api(requireProject()+"/audit","POST",{bindings:JSON.parse(el("bindings").value),series}));});
 action("reports",async()=>show("history",await api(requireProject()+"/reports")));
 refresh().catch(e=>{el("status").textContent="Error: "+e.message;});
+
+function savedConfig(){requireProject();if(el("topic").value!==project.topic||Number(el("duration").value)!==project.duration_seconds||el("script").value!==project.script)throw Error("Save edits before starting");}
+function renderJob(job){
+ latestJob=job;pipelineResult=null;
+ el("jobState").textContent=job.status+(job.stale?" — outdated project revision":"")+(job.error?" — "+job.error:"");
+ for(const id of ["evidenceList","seriesList","originalDraft","correctedDraft","pipelineAudit"])el(id).textContent="";
+ if(job.status!=="completed"||!job.result)return;
+ const result=job.result;
+ if(!job.stale)pipelineResult=result;
+ el("jobState").textContent+=" — "+result.status;
+ for(const s of result.sources||[]){
+  const details=document.createElement("details"),summary=document.createElement("summary"),p=document.createElement("p");
+  summary.textContent=s.title||s.id;p.textContent=(s.url||"")+"\n"+(s.excerpt||"No excerpt");
+  details.append(summary,p);el("evidenceList").append(details);
+ }
+ for(const [id,s] of Object.entries(result.series||{})){
+  const heading=document.createElement("h4");heading.textContent=s.provider+" — "+s.indicator+" — "+s.country;
+  const table=document.createElement("table");
+  for(const values of [["Year","Value","Unit"],...s.observations.map(r=>[r.year,r.value??"Missing",r.unit||"Unknown"])]){
+   const tr=document.createElement("tr");for(const v of values){const td=document.createElement("td");td.textContent=v;tr.append(td);}table.append(tr);
+  }
+  el("seriesList").append(heading,table);
+ }
+ el("originalDraft").textContent=result.script||"No draft available";
+ el("correctedDraft").textContent=result.correction?.candidate?.script||"No improved candidate";
+ show("pipelineAudit",{original:result.audit,correction:result.correction?.candidate?.audit});
+ if(!job.stale){series=result.series||{};el("sources").value=JSON.stringify(result.sources||[],null,2);}
+}
+async function poll(id){
+ for(let i=0;i<300;i++){
+  const job=await api("/jobs/"+id);renderJob(job);
+  if(["completed","failed"].includes(job.status))return;
+  await new Promise(resolve=>setTimeout(resolve,2000));
+ }
+ el("jobState").textContent="Still processing. Refresh latest job to resume.";
+}
+action("pipeline",async()=>{savedConfig();const job=await api(requireProject()+"/jobs/pipeline","POST",{model:el("model").value});await poll(job.id);});
+action("resume",async()=>{const jobs=await api(requireProject()+"/jobs");const job=jobs.find(j=>j.kind==="pipeline");if(!job)throw Error("No pipeline job found");await poll(job.id);});
+action("retryJob",async()=>{if(!latestJob||latestJob.status!=="failed"||latestJob.stale)throw Error("Select a current failed job");await api("/jobs/"+latestJob.id+"/retry","POST");await poll(latestJob.id);});
+function useDraft(text){if(!pipelineResult||!latestJob||latestJob.revision!==project?.revision||!text)throw Error("No current draft available");if(el("script").value&&!confirm("Replace editor text?"))return;el("script").value=text;}
+action("useOriginal",async()=>useDraft(pipelineResult?.script));
+action("useCorrection",async()=>useDraft(pipelineResult?.correction?.candidate?.script));
