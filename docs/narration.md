@@ -1,0 +1,2 @@
+# Local narration
+narration.produce accepts ordered scene dictionaries, output directory, voice and words-per-minute speed. Default provider is espeak-ng. A trusted callable may be injected for another provider. Outputs 16-bit PCM WAVs, measured scene timing and SHA-256 hashes. narration.srt exports scene-level subtitles. No word alignment, neural model, loudness normalization, pronunciation dictionary or browser preview yet. Use a separate output directory per job; partial files may remain on failure.
