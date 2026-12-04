@@ -1,0 +1,4 @@
+# Local application API
+Install requirements-api.txt, then run uvicorn app_backend:create_app --factory --host 127.0.0.1 --port 8000. Interactive API documentation is at /docs. SQLite persists project topic, duration, script and revision. Updates require the current revision. Statistical retrieval supports World Bank and IMF; audit uses the stored script and supplied evidence. Evidence and audit reports are not persisted yet. No authentication, job queue, public deployment support. Bind to loopback only. Tests use temporary databases and injected provider fixtures.
+
+Research and draft POST endpoints are synchronous local Ollama calls. Research requires YST_USER_AGENT. Draft accepts supplied evidence sources. Reports persist with project revision; GET /projects/{id}/reports flags stale reports. No automatic evidence transfer, audit persistence or background jobs yet. Fixture tests do not validate live model execution.
