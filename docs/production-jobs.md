@@ -1,0 +1,2 @@
+# Local production jobs
+SQLite queue supports queued/running/completed/failed states, atomic claim, explicit interrupted-worker recovery and failed-job retry. Recovery must only run after confirming the old worker stopped. No automatic retry, cancellation, heartbeat, multi-host execution or percentage progress. API worker uses saved project snapshot and local model; results are job records, not automatically applied to scripts. Local-only; no authentication.
