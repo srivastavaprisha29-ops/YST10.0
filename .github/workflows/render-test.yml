@@ -21,6 +21,7 @@ jobs:
       - run: python3 benchmarks/local_render.py
       - run: pip install -r requirements-visual.txt
       - run: python3 benchmarks/visual_smoke.py
+      - run: python3 benchmarks/audio_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: sample-video
