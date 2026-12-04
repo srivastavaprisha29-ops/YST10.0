@@ -155,6 +155,10 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         job=queue.submit(p,"pipeline",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
         background.add_task(drain)
         return job
+    @app.get("/projects/{pid}/jobs")
+    def project_jobs(pid:str):
+        p=read(pid)
+        return [{**j,"stale":j["revision"]!=p["revision"]} for j in queue.list_project(pid)]
     @app.get("/jobs/{jid}")
     def job_status(jid:str):
         job=queue.get(jid)
