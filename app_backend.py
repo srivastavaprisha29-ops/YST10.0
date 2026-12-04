@@ -8,6 +8,8 @@ import uuid
 from pathlib import Path
 from contextlib import closing
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from statistics_evidence import world_bank
 from statistical_series import imf
@@ -116,4 +118,9 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             rows=db.execute("SELECT id,revision,kind,body FROM reports WHERE project_id=? ORDER BY rowid DESC LIMIT 50",(pid,)).fetchall()
         return [{"id":rid,"revision":rev,"kind":kind,"stale":rev!=project["revision"],"report":json.loads(body)} for rid,rev,kind,body in rows]
+    web=Path(__file__).resolve().parent/"web"
+    app.mount("/workspace",StaticFiles(directory=web),name="workspace")
+    @app.get("/",include_in_schema=False)
+    def workspace():
+        return FileResponse(web/"index.html")
     return app
