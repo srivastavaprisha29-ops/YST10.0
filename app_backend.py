@@ -1,6 +1,8 @@
 """Local-first project API. Not intended for public multi-user deployment."""
 import json
 import os
+from production_jobs import Queue
+from fastapi import BackgroundTasks
 from ai_tools import run
 from narrative import brief, produce
 import sqlite3
@@ -48,6 +50,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     with closing(connect()) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, revision INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL)")
+    queue=Queue(path)
     app=FastAPI(title="YST Studio local API",version="0.1.0")
     def read(pid):
         with closing(connect()) as db:
@@ -118,6 +121,39 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             rows=db.execute("SELECT id,revision,kind,body FROM reports WHERE project_id=? ORDER BY rowid DESC LIMIT 50",(pid,)).fetchall()
         return [{"id":rid,"revision":rev,"kind":kind,"stale":rev!=project["revision"],"report":json.loads(body)} for rid,rev,kind,body in rows]
+    def execute_job(job):
+        p=job["payload"]
+        if job["kind"]=="research":
+            agent=os.environ.get("YST_USER_AGENT","")
+            if not agent.strip(): raise ValueError("Research user agent missing")
+            return investigator(p["topic"],agent,model=p["model"],max_calls=p["max_calls"])
+        seconds=p["duration_seconds"]
+        spec=brief(p["topic"],mode="short" if seconds<=180 else "long",seconds=seconds)
+        return drafter(spec,p["sources"],model=p["model"],max_rounds=0)
+    def drain():
+        while queue.work_once({"research":execute_job,"draft":execute_job}): pass
+    @app.post("/projects/{pid}/jobs/research",status_code=202)
+    def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
+        p=read(pid)
+        job=queue.submit(p,"research",{"topic":p["topic"],**body.model_dump()})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/draft",status_code=202)
+    def queue_draft(pid:str,body:DraftInput,background:BackgroundTasks):
+        p=read(pid)
+        job=queue.submit(p,"draft",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
+        background.add_task(drain)
+        return job
+    @app.get("/jobs/{jid}")
+    def job_status(jid:str):
+        job=queue.get(jid)
+        if job is None: raise HTTPException(404,"Job not found")
+        return {**job,"stale":read(job["project_id"])["revision"]!=job["revision"]}
+    @app.post("/jobs/{jid}/retry",status_code=202)
+    def retry_job(jid:str,background:BackgroundTasks):
+        if not queue.retry(jid): raise HTTPException(409,"Job not failed or missing")
+        background.add_task(drain)
+        return queue.get(jid)
     web=Path(__file__).resolve().parent/"web"
     app.mount("/workspace",StaticFiles(directory=web),name="workspace")
     @app.get("/",include_in_schema=False)
