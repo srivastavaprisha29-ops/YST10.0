@@ -1,0 +1,14 @@
+{
+  "kind": "bar",
+  "title": "Illustrative data",
+  "labels": [
+    "A",
+    "B",
+    "C"
+  ],
+  "values": [
+    12,
+    24,
+    18
+  ]
+}

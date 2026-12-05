@@ -25,6 +25,9 @@ jobs:
       - run: python3 benchmarks/av_smoke.py
       - run: pip install -r requirements-api.txt
       - run: python3 benchmarks/studio_smoke.py
+      - run: pip install -r requirements-browser.txt
+      - run: python3 -m playwright install --with-deps chromium
+      - run: python3 benchmarks/browser_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: sample-video

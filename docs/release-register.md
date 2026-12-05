@@ -13,3 +13,5 @@ Scope: local single-user topic-to-video studio. Public hosting and 360 minutes/d
 | Full browser acceptance | outstanding |
 | Live AI and human quality acceptance | outstanding |
 Manual dependencies: local runtime with FFmpeg/eSpeak/Ollama and a compatible model, research user agent, real neural voice assets with licensing if required, human review. No public deployment verified. No completion percentages until acceptance evidence is recorded.
+
+PR25 merged after both branch workflows passed. Browser acceptance with deterministic research fixture and real media tools is added in this branch; CI pending. Live research and meaningful non-statistical imagery remain outstanding. Single-process drain lock prevents concurrent local rendering; interrupted-job recovery still requires confirmed stopped worker.
