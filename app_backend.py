@@ -1,5 +1,6 @@
 """Local-first project API. Not intended for public multi-user deployment."""
 import json
+import threading
 from studio_production import produce as produce_video
 import os
 from production_jobs import Queue
@@ -144,8 +145,10 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         seconds=p["duration_seconds"]
         spec=brief(p["topic"],mode="short" if seconds<=180 else "long",seconds=seconds)
         return drafter(spec,p["sources"],model=p["model"],max_rounds=0)
+    worker_lock=threading.Lock()
     def drain():
-        while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job}): pass
+        with worker_lock:
+            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
