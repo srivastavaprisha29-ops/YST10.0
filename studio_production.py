@@ -11,7 +11,7 @@ from scene_visuals import configured
 from av_timeline import plan,assemble
 from animation_render import render as animate
 
-def produce(script,topic,root,stage=lambda x:None,evidence=None):
+def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="documentary"):
     paragraphs=[p.strip() for p in re.split(r"\n\s*\n",script) if p.strip()]
     charts=select(script,evidence)
     scenes=[]
@@ -50,7 +50,7 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None):
             if s["chart"]: im=artwork(s["chart"])
             if generator and not s["chart"]:
                 clip=work/f"visual-{i}.mp4"
-                prompt="Illustrative documentary scene, no text: "+s["narration"][:1500]
+                prompt="Illustrative scene, no text. Aesthetic: "+aesthetic+". Content: "+s["narration"][:1500]
                 record=generator(prompt,clip,max(1,round(audio["scenes"][i-1]["duration_seconds"])))
                 visual_records.append({"scene":i,"generated":record})
                 clips.append(clip)
@@ -64,7 +64,7 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None):
         subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(work/"video.mp4"),"-f","null","-"],check=True,timeout=900,capture_output=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(work/"video.mp4")]))
         if abs(duration-audio["duration_seconds"])>max(.3,.08*len(scenes)): raise ValueError("Video duration mismatch")
-        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"evidence_charts_and_text_cards","generated_count":len(visual_records),"chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
+        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"generated_footage_and_evidence_charts" if visual_records else "evidence_charts_and_text_cards","aesthetic":aesthetic,"generated_count":len(visual_records),"chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
         (work/"timeline.json").write_text(json.dumps(timeline))
         (work/"visual-evidence.json").write_text(json.dumps([{"scene":i,"chart":s["chart"]} for i,s in enumerate(scenes,1) if s["chart"]]+visual_records))
         (work/"raw.mp4").unlink()
