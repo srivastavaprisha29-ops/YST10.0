@@ -11,10 +11,12 @@ function action(id,fn){el(id).addEventListener("click",async()=>{if(busy)return;
 function requireProject(){if(!project)throw Error("Save a project first");return "/projects/"+project.id;}
 function clearResults(){videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
 function load(p){project=p;el("topic").value=p.topic;el("duration").value=p.duration_seconds;el("script").value=p.script;}
+async function saveProject(){const body={topic:el("topic").value.trim(),duration_seconds:Number(el("duration").value),script:el("script").value};if(!body.topic)throw Error("Enter a video topic first");load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;pipelineResult=null;await refresh();}
+async function ensureSaved(){if(!project||el("topic").value!==project.topic||Number(el("duration").value)!==project.duration_seconds||el("script").value!==project.script)await saveProject();}
 async function refresh(){const rows=await api("/projects");el("projects").replaceChildren(new Option("New project",""));for(const p of rows)el("projects").add(new Option(p.topic,p.id));if(project)el("projects").value=project.id;}
 action("open",async()=>{const id=el("projects").value;if(!id)throw Error("Select a saved project");const p=await api("/projects/"+id);clearResults();load(p);});
 action("new",async()=>{project=null;clearResults();el("topic").value="";el("duration").value=600;el("script").value="";el("projects").value="";});
-action("save",async()=>{const body={topic:el("topic").value,duration_seconds:Number(el("duration").value),script:el("script").value};load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;pipelineResult=null;await refresh();});
+action("save",saveProject);
 action("research",async()=>{const data=await api(requireProject()+"/research","POST",{model:el("model").value});show("result",data);const sources=new Map();for(const t of data.report.tool_results||[])if(t.status==="ok"&&t.tool==="research")for(const s of t.result.sources||[])if(s.id)sources.set(s.id,s);if(sources.size)el("sources").value=JSON.stringify([...sources.values()],null,2);});
 action("stats",async()=>{const data=await api("/statistics","POST",{provider:el("provider").value,country:el("country").value,indicator:el("indicator").value,start:Number(el("start").value),end:Number(el("end").value)});series[data.sha256]=data;show("statistics",series);});
 action("draft",async()=>{generated=null;const data=await api(requireProject()+"/draft","POST",{sources:JSON.parse(el("sources").value),model:el("model").value});show("result",data);const scenes=data.report.draft?.scenes;if(Array.isArray(scenes))generated=scenes.map(s=>s.narration).join("\n\n");});
@@ -31,7 +33,7 @@ function renderJob(job){
  if(job.status!=="completed"||!job.result)return;
  const result=job.result;
  if(!job.stale)pipelineResult=result;
- el("jobState").textContent+=" — "+result.status;
+ el("jobState").textContent+=" — "+result.status+(result.status==="needs_evidence"?" — No usable source excerpts were retrieved. Try a narrower topic, retry research, or enter your own reviewed script.":"");
  for(const s of result.sources||[]){
   const details=document.createElement("details"),summary=document.createElement("summary"),p=document.createElement("p");
   summary.textContent=s.title||s.id;p.textContent=(s.url||"")+"\n"+(s.excerpt||"No excerpt");
@@ -53,12 +55,12 @@ function renderJob(job){
 async function poll(id){
  for(let i=0;i<300;i++){
   const job=await api("/jobs/"+id);renderJob(job);
-  if(["completed","failed"].includes(job.status))return;
+  if(job.status==="failed")throw Error("AI job failed: "+(job.error||"Unknown error")+". Retry failed job or use your own script.");if(job.status==="completed"){if(job.result?.status==="needs_evidence")throw Error("Research returned no usable evidence; no script generated.");return;}
   await new Promise(resolve=>setTimeout(resolve,2000));
  }
  el("jobState").textContent="Still processing. Refresh latest job to resume.";
 }
-action("pipeline",async()=>{savedConfig();const job=await api(requireProject()+"/jobs/pipeline","POST",{model:el("model").value});await poll(job.id);});
+action("pipeline",async()=>{await ensureSaved();const job=await api(requireProject()+"/jobs/pipeline","POST",{model:el("model").value});await poll(job.id);});
 action("resume",async()=>{const jobs=await api(requireProject()+"/jobs");const job=jobs.find(j=>j.kind==="pipeline");if(!job)throw Error("No pipeline job found");await poll(job.id);});
 action("retryJob",async()=>{if(!latestJob||latestJob.status!=="failed"||latestJob.stale)throw Error("Select a current failed job");await api("/jobs/"+latestJob.id+"/retry","POST");await poll(latestJob.id);});
 function useDraft(text){if(!pipelineResult||!latestJob||latestJob.revision!==project?.revision||!text)throw Error("No current draft available");if(el("script").value&&!confirm("Replace editor text?"))return;el("script").value=text;}
@@ -78,11 +80,11 @@ async function pollVideo(id){
    for(const [key,name] of [["downloadVideo","video.mp4"],["downloadCaptions","captions.srt"],["downloadEvidence","visual-evidence.json"]]){el(key).href=url+name;el(key).hidden=false;}
    return;
   }
-  if(j.status==="failed")return;
+  if(j.status==="failed")throw Error("Video generation failed: "+(j.error||"Unknown error"));
   await new Promise(r=>setTimeout(r,2000));
  }
  el("videoState").textContent="Still running; refresh video job later.";
 }
-action("produceVideo",async()=>{savedConfig();if(!project.script.trim())throw Error("Save reviewed narration");if(!confirm("Generate a preview from this reviewed script?"))return;const j=await api(requireProject()+"/jobs/video?revision="+project.revision,"POST");await pollVideo(j.id);});
+action("produceVideo",async()=>{await ensureSaved();if(!project.script.trim())throw Error("Save reviewed narration");if(!confirm("Generate a preview from this reviewed script?"))return;const j=await api(requireProject()+"/jobs/video?revision="+project.revision,"POST");await pollVideo(j.id);});
 action("resumeVideo",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="video");if(!j)throw Error("No video job");await pollVideo(j.id);});
 action("retryVideo",async()=>{if(!videoJob||videoJob.status!=="failed"||videoJob.stale)throw Error("No current failed video job");await api("/jobs/"+videoJob.id+"/retry","POST");await pollVideo(videoJob.id);});
