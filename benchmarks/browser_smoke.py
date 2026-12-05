@@ -60,6 +60,15 @@ if __name__=="__main__":
                 expect(page.locator("#status")).to_have_text("Completed")
                 page.locator("#resumeVideo").click()
                 expect(page.locator("#downloadVideo")).to_be_visible(timeout=30000)
+                page.locator("#shortEnd").fill("1.5")
+                page.locator("#makeShort").click()
+                expect(page.locator("#shortState")).to_contain_text("completed",timeout=180000)
+                with page.expect_download() as short_download:
+                    page.locator("#shortDownload").click()
+                import subprocess,json
+                probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-of","json",short_download.value.path()]))
+                stream=next(s for s in probe["streams"] if s["codec_type"]=="video")
+                assert (stream["width"],stream["height"])==(720,1280)
                 assert not errors,errors
                 browser.close()
         finally:
