@@ -5,6 +5,7 @@ from studio_production import produce as produce_video
 import os
 from production_jobs import Queue
 from research_pipeline import execute
+from creative_director import direct
 from fastapi import BackgroundTasks
 from ai_tools import run
 from narrative import brief, produce
@@ -140,6 +141,9 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     artifacts=path.parent/"video-jobs"
     def execute_job(job):
         p=job["payload"]
+        if job["kind"]=="creative":
+            queue.stage(job["id"],"creative planning")
+            return direct(p["topic"],p["duration_seconds"],p["aesthetic"],p["creative_brief"],p["script"],model=p["model"])
         if job["kind"]=="video":
             target=artifacts/job["id"]
             if target.exists():
@@ -161,7 +165,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     worker_lock=threading.Lock()
     def drain():
         with worker_lock:
-            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job}): pass
+            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
@@ -172,6 +176,12 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     def queue_draft(pid:str,body:DraftInput,background:BackgroundTasks):
         p=read(pid)
         job=queue.submit(p,"draft",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/creative",status_code=202)
+    def queue_creative(pid:str,body:ResearchInput,background:BackgroundTasks):
+        p=read(pid)
+        job=queue.submit(p,"creative",{**p,"model":body.model})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/pipeline",status_code=202)
