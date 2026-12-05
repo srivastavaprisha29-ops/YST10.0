@@ -88,3 +88,22 @@ async function pollVideo(id){
 action("produceVideo",async()=>{await ensureSaved();if(!project.script.trim())throw Error("Save reviewed narration");if(!confirm("Generate a preview from this reviewed script?"))return;const j=await api(requireProject()+"/jobs/video?revision="+project.revision,"POST");await pollVideo(j.id);});
 action("resumeVideo",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="video");if(!j)throw Error("No video job");await pollVideo(j.id);});
 action("retryVideo",async()=>{if(!videoJob||videoJob.status!=="failed"||videoJob.stale)throw Error("No current failed video job");await api("/jobs/"+videoJob.id+"/retry","POST");await pollVideo(videoJob.id);});
+
+let creativeJob=null;
+async function pollCreative(id){
+ for(let i=0;i<300;i++){
+  const j=await api("/jobs/"+id);creativeJob=j;
+  el("creativeState").textContent=j.status+" "+(j.result?.stage||j.error||"")+(j.stale?" — older revision":"");
+  if(j.status==="failed")throw Error("Creative planning failed: "+j.error);
+  if(j.status==="completed"){
+   const p=j.result;
+   el("storyboard").value=[p.title,"Hook: "+p.hook,...p.scenes.map((s,i)=>"Scene "+(i+1)+" — "+s.purpose+"\nVisual: "+s.visual_prompt+"\nCamera: "+s.camera+"\nNarration: "+s.narration)].join("\n\n");
+   return;
+  }
+  await new Promise(r=>setTimeout(r,2000));
+ }
+ el("creativeState").textContent="Still processing; refresh later.";
+}
+action("direct",async()=>{await ensureSaved();const j=await api(requireProject()+"/jobs/creative","POST",{model:el("model").value});await pollCreative(j.id);});
+action("resumeCreative",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="creative");if(!j)throw Error("No creative plan");await pollCreative(j.id);});
+action("useCreative",async()=>{if(!creativeJob||creativeJob.project_id!==project?.id||creativeJob.revision!==project?.revision||creativeJob.status!=="completed")throw Error("Generate a current plan first");const script=creativeJob.result.scenes.map(s=>s.narration).filter(Boolean).join("\n\n");if(!script)throw Error("Plan preserves your existing script");if(confirm("Use AI proposed narration? Review factual claims before rendering."))el("script").value=script;});
