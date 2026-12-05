@@ -6,16 +6,26 @@ import tempfile
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont
 from audio_pipeline import render
+from evidence_visuals import select,artwork
 from av_timeline import plan,assemble
 from animation_render import render as animate
 
-def produce(script,topic,root,stage=lambda x:None):
+def produce(script,topic,root,stage=lambda x:None,evidence=None):
     paragraphs=[p.strip() for p in re.split(r"\n\s*\n",script) if p.strip()]
+    charts=select(script,evidence)
     scenes=[]
+    cursor=0
     for p in paragraphs:
         words=p.split()
         for i in range(0,len(words),120):
-            scenes.append({"narration":" ".join(words[i:i+120]),"title":topic})
+            narration=" ".join(words[i:i+120])
+            # Map exact original word spans, not approximate numeric matches.
+            matches=list(re.finditer(r"\S+",p))
+            offset=script.index(p,cursor)
+            start=offset+matches[i].start()
+            end=offset+matches[min(i+119,len(matches)-1)].end()
+            scenes.append({"narration":narration,"title":topic,"chart":next((c for c in charts if start<=c["start"] and c["end"]<=end),None)})
+        cursor=offset+len(p)
     if not 1<=len(scenes)<=100: raise ValueError("Script must contain 1–100 scenes")
     root=Path(root)
     root.parent.mkdir(parents=True,exist_ok=True)
@@ -34,6 +44,7 @@ def produce(script,topic,root,stage=lambda x:None):
             d.text((80,65),"\n".join(textwrap.wrap(topic[:160],45)),font=font,fill="white")
             d.text((80,260),"\n".join(textwrap.wrap(s["narration"][:220],55)),font=font,fill=(190,210,230))
             d.text((80,640),f"Scene {i} / {len(scenes)}",font=font,fill="white")
+            if s["chart"]: im=artwork(s["chart"])
             still=work/f"visual-{i}.png";im.save(still)
             clip=work/f"visual-{i}.mp4";animate(still,clip,seconds=1,motion="hold");clips.append(clip)
         stage("assembly")
@@ -43,8 +54,9 @@ def produce(script,topic,root,stage=lambda x:None):
         subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(work/"video.mp4"),"-f","null","-"],check=True,timeout=900,capture_output=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(work/"video.mp4")]))
         if abs(duration-audio["duration_seconds"])>max(.3,.08*len(scenes)): raise ValueError("Video duration mismatch")
-        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"baseline_text_cards","audio_review_required":audio["review_required"],"publication_ready":False}
+        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"evidence_charts_and_text_cards","chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
         (work/"timeline.json").write_text(json.dumps(timeline))
+        (work/"visual-evidence.json").write_text(json.dumps([{"scene":i,"chart":s["chart"]} for i,s in enumerate(scenes,1) if s["chart"]]))
         (work/"raw.mp4").unlink()
         work.rename(root)
     return result
