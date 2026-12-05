@@ -25,6 +25,8 @@ class ProjectInput(BaseModel):
     topic: str=Field(min_length=1,max_length=1000)
     duration_seconds: int=Field(ge=15,le=3600)
     script: str=Field(default="",max_length=100000)
+    aesthetic: str=Field(default="documentary",min_length=1,max_length=200)
+    creative_brief: str=Field(default="",max_length=2000)
 
 class StatsInput(BaseModel):
     provider: str
@@ -70,7 +72,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             row=db.execute("SELECT revision,body FROM projects WHERE id=?",(pid,)).fetchone()
         if row is None: raise HTTPException(404,"Project not found")
-        return {"id":pid,"revision":row[0],**json.loads(row[1])}
+        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"",**json.loads(row[1])}
     @app.get("/health")
     def health():
         return {"status":"ok","scope":"local"}
@@ -143,12 +145,12 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if target.exists():
                 # A previous attempt may have published before the job record was committed.
                 target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
-            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"))
+            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"))
             return {**result,"artifact_id":target.name}
         if job["kind"]=="pipeline":
             agent=os.environ.get("YST_USER_AGENT","")
             if not agent.strip(): raise ValueError("Research user agent missing")
-            return execute(p["topic"],p["duration_seconds"],agent,model=p["model"],max_calls=p["max_calls"],investigator=investigator,drafter=drafter)
+            return execute(p["topic"],p["duration_seconds"],agent,model=p["model"],max_calls=p["max_calls"],investigator=investigator,drafter=drafter,aesthetic=p.get("aesthetic","documentary"),creative_brief=p.get("creative_brief",""),stage=lambda s:queue.stage(job["id"],s))
         if job["kind"]=="research":
             agent=os.environ.get("YST_USER_AGENT","")
             if not agent.strip(): raise ValueError("Research user agent missing")
@@ -175,7 +177,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     @app.post("/projects/{pid}/jobs/pipeline",status_code=202)
     def queue_pipeline(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
-        job=queue.submit(p,"pipeline",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
+        job=queue.submit(p,"pipeline",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],"aesthetic":p["aesthetic"],"creative_brief":p["creative_brief"],**body.model_dump()})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/video",status_code=202)
@@ -191,7 +193,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             candidate=(result.get("correction") or {}).get("candidate") or {}
             if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
                 evidence=result;break
-        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"evidence":evidence})
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"evidence":evidence})
         background.add_task(drain)
         return job
     @app.get("/jobs/{jid}/media/{name}")
