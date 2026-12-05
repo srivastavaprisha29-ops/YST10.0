@@ -1,5 +1,6 @@
 """Local-first project API. Not intended for public multi-user deployment."""
 import json
+from studio_production import produce as produce_video
 import os
 from production_jobs import Queue
 from research_pipeline import execute
@@ -122,8 +123,16 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             rows=db.execute("SELECT id,revision,kind,body FROM reports WHERE project_id=? ORDER BY rowid DESC LIMIT 50",(pid,)).fetchall()
         return [{"id":rid,"revision":rev,"kind":kind,"stale":rev!=project["revision"],"report":json.loads(body)} for rid,rev,kind,body in rows]
+    artifacts=path.parent/"video-jobs"
     def execute_job(job):
         p=job["payload"]
+        if job["kind"]=="video":
+            target=artifacts/job["id"]
+            if target.exists():
+                # A previous attempt may have published before the job record was committed.
+                target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
+            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage))
+            return {**result,"artifact_id":target.name}
         if job["kind"]=="pipeline":
             agent=os.environ.get("YST_USER_AGENT","")
             if not agent.strip(): raise ValueError("Research user agent missing")
@@ -136,7 +145,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         spec=brief(p["topic"],mode="short" if seconds<=180 else "long",seconds=seconds)
         return drafter(spec,p["sources"],model=p["model"],max_rounds=0)
     def drain():
-        while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job}): pass
+        while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
@@ -155,6 +164,24 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         job=queue.submit(p,"pipeline",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
         background.add_task(drain)
         return job
+    @app.post("/projects/{pid}/jobs/video",status_code=202)
+    def queue_video(pid:str,revision:int,background:BackgroundTasks):
+        p=read(pid)
+        if p["revision"]!=revision: raise HTTPException(409,"Project revision conflict")
+        if not p["script"].strip(): raise HTTPException(422,"Reviewed script required")
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"]})
+        background.add_task(drain)
+        return job
+    @app.get("/jobs/{jid}/media/{name}")
+    def media(jid:str,name:str):
+        job=queue.get(jid)
+        if not job or job["kind"]!="video" or job["status"]!="completed": raise HTTPException(404,"Video unavailable")
+        allowed={"video.mp4":"video.mp4","captions.srt":"audio/captions.srt","audio.json":"audio/audio.json"}
+        if name not in allowed: raise HTTPException(404,"Unknown artifact")
+        root=artifacts.resolve()
+        file=(root/job["result"]["artifact_id"]/allowed[name]).resolve()
+        if not file.is_relative_to(root) or not file.is_file(): raise HTTPException(404,"Artifact unavailable")
+        return FileResponse(file)
     @app.get("/projects/{pid}/jobs")
     def project_jobs(pid:str):
         p=read(pid)

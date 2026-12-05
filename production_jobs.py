@@ -12,7 +12,7 @@ class Queue:
     def connect(self):
         return sqlite3.connect(self.path,timeout=10)
     def submit(self,project,kind,payload):
-        if kind not in ("research","draft","pipeline"): raise ValueError("Unsupported job")
+        if kind not in ("research","draft","pipeline","video"): raise ValueError("Unsupported job")
         jid=uuid.uuid4().hex
         with closing(self.connect()) as db,db:
             db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,'queued',NULL,NULL)",(jid,project["id"],project["revision"],kind,json.dumps(payload,allow_nan=False)))
@@ -37,6 +37,9 @@ class Queue:
             if row is None: return None
             db.execute("UPDATE jobs SET status='running' WHERE id=?",(row[0],))
         return self.get(row[0])
+    def stage(self,jid,stage):
+        with closing(self.connect()) as db,db:
+            db.execute("UPDATE jobs SET result=? WHERE id=? AND status='running'",(json.dumps({"stage":stage}),jid))
     def finish(self,jid,result=None,error=None):
         with closing(self.connect()) as db,db:
             db.execute("UPDATE jobs SET status=?,result=?,error=? WHERE id=? AND status='running'",("failed" if error else "completed",None if error else json.dumps(result,allow_nan=False),error,jid))
