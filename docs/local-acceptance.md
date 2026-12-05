@@ -20,3 +20,5 @@ uvicorn app_backend:create_app --factory --host 127.0.0.1 --port 8000
 Open http://127.0.0.1:8000. Create a short project, run research, inspect source excerpts and numerical audit, review and save narration, generate video, preview and download MP4 and evidence. Record model, hardware, elapsed time, actual duration, factual errors and visual/audio quality. Do not expose the unauthenticated API publicly.
 
 Optional AI footage: install ComfyUI separately with a licensed compatible video model and reviewed API-format graph. Set YST_VISUAL_CONFIG to a local JSON file containing approved:true, workflow (API graph), prompt_node (node ID), prompt_field (text input name), max_seconds (1–3600 per job). Start ComfyUI on localhost:8188. Graph must output exactly one video per request. No model or graph is bundled. Generated output requires human rights and relevance review. Unset YST_VISUAL_CONFIG for baseline mode. Provider failures fail the job explicitly.
+
+Before starting live acceptance, run `python local_preflight.py` and inspect the JSON readiness report. It does not install models or certify publication quality.
