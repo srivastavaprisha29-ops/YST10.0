@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont
 from audio_pipeline import render
 from evidence_visuals import select,artwork
+from scene_visuals import configured
 from av_timeline import plan,assemble
 from animation_render import render as animate
 
@@ -37,6 +38,8 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None):
         timeline=plan(audio,scenes)
         stage("visuals")
         clips=[]
+        visual_records=[]
+        generator=configured()
         for i,s in enumerate(scenes,1):
             im=Image.new("RGB",(1280,720),(20,30,45));d=ImageDraw.Draw(im)
             font=ImageFont.load_default(size=36)
@@ -45,6 +48,13 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None):
             d.text((80,260),"\n".join(textwrap.wrap(s["narration"][:220],55)),font=font,fill=(190,210,230))
             d.text((80,640),f"Scene {i} / {len(scenes)}",font=font,fill="white")
             if s["chart"]: im=artwork(s["chart"])
+            if generator and not s["chart"]:
+                clip=work/f"visual-{i}.mp4"
+                prompt="Illustrative documentary scene, no text: "+s["narration"][:1500]
+                record=generator(prompt,clip,max(1,round(audio["scenes"][i-1]["duration_seconds"])))
+                visual_records.append({"scene":i,"generated":record})
+                clips.append(clip)
+                continue
             still=work/f"visual-{i}.png";im.save(still)
             clip=work/f"visual-{i}.mp4";animate(still,clip,seconds=1,motion="hold");clips.append(clip)
         stage("assembly")
@@ -54,9 +64,9 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None):
         subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(work/"video.mp4"),"-f","null","-"],check=True,timeout=900,capture_output=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(work/"video.mp4")]))
         if abs(duration-audio["duration_seconds"])>max(.3,.08*len(scenes)): raise ValueError("Video duration mismatch")
-        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"evidence_charts_and_text_cards","chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
+        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"evidence_charts_and_text_cards","generated_count":len(visual_records),"chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
         (work/"timeline.json").write_text(json.dumps(timeline))
-        (work/"visual-evidence.json").write_text(json.dumps([{"scene":i,"chart":s["chart"]} for i,s in enumerate(scenes,1) if s["chart"]]))
+        (work/"visual-evidence.json").write_text(json.dumps([{"scene":i,"chart":s["chart"]} for i,s in enumerate(scenes,1) if s["chart"]]+visual_records))
         (work/"raw.mp4").unlink()
         work.rename(root)
     return result
