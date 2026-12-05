@@ -6,7 +6,7 @@ Scope: local single-user topic-to-video studio. Public hosting and 360 minutes/d
 | Live research/statistics | integrated, live provider validation pending |
 | Grounded script and correction review | integrated, live semantic validation pending |
 | Reviewed script to normalized narration | integrated in this branch, CI pending |
-| Automatic meaningful visuals | baseline text cards only; evidence charts and relevant imagery outstanding |
+| Automatic meaningful visuals | exact audited chart integration in branch, CI pending; relevant imagery outstanding |
 | Synchronized video and subtitles | integrated in this branch, CI pending |
 | Preview and export | integrated in this branch, CI pending |
 | Persistent status and recovery | partial; retry and stage tracking, restart recovery outstanding |
