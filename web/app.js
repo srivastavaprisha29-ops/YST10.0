@@ -9,9 +9,10 @@ async function api(path,method="GET",body){
 }
 function action(id,fn){el(id).addEventListener("click",async()=>{if(busy)return;busy=true;const buttons=[...document.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);el("status").textContent="Working…";try{await fn();el("status").textContent="Completed";}catch(e){el("status").textContent="Error: "+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);el("apply").disabled=!generated;}});}
 function requireProject(){if(!project)throw Error("Save a project first");return "/projects/"+project.id;}
-function clearResults(){videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
-function load(p){project=p;el("topic").value=p.topic;el("duration").value=p.duration_seconds;el("script").value=p.script;el("aesthetic").value=p.aesthetic||"documentary";el("creativeBrief").value=p.creative_brief||"";}
-async function saveProject(){const body={topic:el("topic").value.trim(),duration_seconds:Number(el("duration").value),script:el("script").value,aesthetic:el("aesthetic").value.trim()||"documentary",creative_brief:el("creativeBrief").value};if(!body.topic)throw Error("Enter a video topic first");load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;pipelineResult=null;await refresh();}
+let storyboard=[];
+function clearResults(){storyboard=[];creativeJob=null;el("sceneEditor").replaceChildren();el("creativeState").textContent="";videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
+function load(p){project=p;el("topic").value=p.topic;el("duration").value=p.duration_seconds;el("script").value=p.script;el("aesthetic").value=p.aesthetic||"documentary";el("creativeBrief").value=p.creative_brief||"";storyboard=p.storyboard||[];renderScenes(storyboard);}
+async function saveProject(){const body={topic:el("topic").value.trim(),duration_seconds:Number(el("duration").value),script:el("script").value,aesthetic:el("aesthetic").value.trim()||"documentary",creative_brief:el("creativeBrief").value,storyboard:storyboard};if(body.storyboard.length&&body.storyboard.map(s=>s.narration).join("\n\n")!==body.script)body.storyboard=[];if(!body.topic)throw Error("Enter a video topic first");load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;pipelineResult=null;await refresh();}
 async function ensureSaved(){if(!project||el("topic").value!==project.topic||Number(el("duration").value)!==project.duration_seconds||el("script").value!==project.script||el("aesthetic").value!==project.aesthetic||el("creativeBrief").value!==project.creative_brief)await saveProject();}
 async function refresh(){const rows=await api("/projects");el("projects").replaceChildren(new Option("New project",""));for(const p of rows)el("projects").add(new Option(p.topic,p.id));if(project)el("projects").value=project.id;}
 action("open",async()=>{const id=el("projects").value;if(!id)throw Error("Select a saved project");const p=await api("/projects/"+id);clearResults();load(p);});
@@ -90,6 +91,7 @@ action("resumeVideo",async()=>{const jobs=await api(requireProject()+"/jobs");co
 action("retryVideo",async()=>{if(!videoJob||videoJob.status!=="failed"||videoJob.stale)throw Error("No current failed video job");await api("/jobs/"+videoJob.id+"/retry","POST");await pollVideo(videoJob.id);});
 
 let creativeJob=null;
+function renderScenes(rows){el("sceneEditor").replaceChildren();rows.forEach((s,i)=>{const f=document.createElement("fieldset"),l=document.createElement("legend");l.textContent="Scene "+(i+1);f.append(l);for(const key of ["purpose","visual_prompt","camera","narration"]){const label=document.createElement("label"),t=document.createElement("textarea");label.textContent=key.replace("_"," ");t.name=key;t.value=s[key]||"";t.rows=key==="narration"?4:2;label.append(t);f.append(label);}el("sceneEditor").append(f);});}
 async function pollCreative(id){
  for(let i=0;i<300;i++){
   const j=await api("/jobs/"+id);creativeJob=j;
@@ -97,7 +99,7 @@ async function pollCreative(id){
   if(j.status==="failed")throw Error("Creative planning failed: "+j.error);
   if(j.status==="completed"){
    const p=j.result;
-   el("storyboard").value=[p.title,"Hook: "+p.hook,...p.scenes.map((s,i)=>"Scene "+(i+1)+" — "+s.purpose+"\nVisual: "+s.visual_prompt+"\nCamera: "+s.camera+"\nNarration: "+s.narration)].join("\n\n");
+   el("creativeState").textContent+=" — "+p.title+" | "+p.hook;renderScenes(p.scenes);
    return;
   }
   await new Promise(r=>setTimeout(r,2000));
@@ -106,4 +108,4 @@ async function pollCreative(id){
 }
 action("direct",async()=>{await ensureSaved();const j=await api(requireProject()+"/jobs/creative","POST",{model:el("model").value});await pollCreative(j.id);});
 action("resumeCreative",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="creative");if(!j)throw Error("No creative plan");await pollCreative(j.id);});
-action("useCreative",async()=>{if(!creativeJob||creativeJob.project_id!==project?.id||creativeJob.revision!==project?.revision||creativeJob.status!=="completed")throw Error("Generate a current plan first");const script=creativeJob.result.scenes.map(s=>s.narration).filter(Boolean).join("\n\n");if(!script)throw Error("Plan preserves your existing script");if(confirm("Use AI proposed narration? Review factual claims before rendering."))el("script").value=script;});
+action("useCreative",async()=>{if(creativeJob&&(creativeJob.project_id!==project?.id||creativeJob.revision!==project?.revision))throw Error("Generate a current plan first");const rows=[...el("sceneEditor").querySelectorAll("fieldset")].map(f=>Object.fromEntries([...f.querySelectorAll("textarea")].map(t=>[t.name,t.value.trim()])));if(!rows.length||rows.some(s=>!s.narration||s.narration.split(/\\s+/).length>120||/\\n\\s*\\n/.test(s.narration)))throw Error("Each scene needs 1–120 words and no blank paragraphs");if(confirm("Apply storyboard and replace script? Review factual claims.")){storyboard=rows;el("script").value=rows.map(s=>s.narration).join("\\n\\n");await saveProject();creativeJob=null;}});
