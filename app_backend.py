@@ -7,6 +7,7 @@ from production_jobs import Queue
 from research_pipeline import execute
 from creative_director import direct
 from shorts_render import render as render_short
+from shorts_intelligence import suggest,captions
 import tempfile
 from fastapi import BackgroundTasks
 from ai_tools import run
@@ -155,6 +156,11 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     artifacts=path.parent/"video-jobs"
     def execute_job(job):
         p=job["payload"]
+        if job["kind"]=="highlights":
+            queue.stage(job["id"],"AI highlight selection")
+            source=(artifacts/p["source_artifact"]/"audio/audio.json").resolve()
+            if not source.is_relative_to(artifacts.resolve()):raise ValueError("Invalid source")
+            return {"clips":suggest(json.loads(source.read_text()),p["model"]),"source_job":p["source_job"],"publication_ready":False}
         if job["kind"]=="short":
             queue.stage(job["id"],"vertical rendering")
             artifacts.mkdir(parents=True,exist_ok=True)
@@ -164,6 +170,10 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             with tempfile.TemporaryDirectory(dir=artifacts) as tmp:
                 work=Path(tmp)/"clip";work.mkdir()
                 result=render_short(source,work/"video.mp4",p["start"],p["end"])
+                report=json.loads((source.parent/"audio/audio.json").read_text())
+                (work/"audio").mkdir()
+                (work/"audio/captions.srt").write_text(captions(report,p["start"],p["end"]),encoding="utf-8")
+                result["caption_review_required"]=True
                 work.rename(target)
             return {**result,"artifact_id":target.name}
         if job["kind"]=="creative":
@@ -190,7 +200,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     worker_lock=threading.Lock()
     def drain():
         with worker_lock:
-            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job,"short":execute_job}): pass
+            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job,"short":execute_job,"highlights":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
@@ -229,6 +239,15 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
                 evidence=result;break
         job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"evidence":evidence})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/highlights",status_code=202)
+    def queue_highlights(pid:str,source_job:str,body:ResearchInput,background:BackgroundTasks):
+        p=read(pid)
+        source=queue.get(source_job)
+        if not source or source["project_id"]!=pid or source["kind"]!="video" or source["status"]!="completed":
+            raise HTTPException(422,"Choose a completed video from this project")
+        job=queue.submit(p,"highlights",{"source_job":source_job,"source_artifact":source["result"]["artifact_id"],"model":body.model})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/short",status_code=202)
