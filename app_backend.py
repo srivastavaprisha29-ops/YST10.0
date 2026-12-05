@@ -131,7 +131,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if target.exists():
                 # A previous attempt may have published before the job record was committed.
                 target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
-            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage))
+            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"))
             return {**result,"artifact_id":target.name}
         if job["kind"]=="pipeline":
             agent=os.environ.get("YST_USER_AGENT","")
@@ -169,14 +169,22 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         p=read(pid)
         if p["revision"]!=revision: raise HTTPException(409,"Project revision conflict")
         if not p["script"].strip(): raise HTTPException(422,"Reviewed script required")
-        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"]})
+        evidence=None
+        for item in queue.list_project(pid):
+            if item["kind"]!="pipeline" or item["status"]!="completed":continue
+            prior=queue.get(item["id"])
+            result=prior["result"] or {}
+            candidate=(result.get("correction") or {}).get("candidate") or {}
+            if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
+                evidence=result;break
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"evidence":evidence})
         background.add_task(drain)
         return job
     @app.get("/jobs/{jid}/media/{name}")
     def media(jid:str,name:str):
         job=queue.get(jid)
         if not job or job["kind"]!="video" or job["status"]!="completed": raise HTTPException(404,"Video unavailable")
-        allowed={"video.mp4":"video.mp4","captions.srt":"audio/captions.srt","audio.json":"audio/audio.json"}
+        allowed={"video.mp4":"video.mp4","captions.srt":"audio/captions.srt","audio.json":"audio/audio.json","visual-evidence.json":"visual-evidence.json"}
         if name not in allowed: raise HTTPException(404,"Unknown artifact")
         root=artifacts.resolve()
         file=(root/job["result"]["artifact_id"]/allowed[name]).resolve()
