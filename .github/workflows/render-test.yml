@@ -21,6 +21,8 @@ jobs:
       - run: python3 benchmarks/local_render.py
       - run: pip install -r requirements-visual.txt
       - run: python3 benchmarks/visual_smoke.py
+      - run: python3 yst.py procedural examples/procedural-chart.json --output output/procedural.mp4
+      - run: ffmpeg -nostdin -v error -xerror -i output/procedural.mp4 -f null -
       - run: python3 benchmarks/audio_smoke.py
       - run: python3 benchmarks/av_smoke.py
       - run: pip install -r requirements-api.txt
