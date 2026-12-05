@@ -22,12 +22,19 @@ from statistics_evidence import world_bank
 from statistical_series import imf
 from script_audit import audit
 
+class SceneDirection(BaseModel):
+    purpose: str=Field(min_length=1,max_length=300)
+    visual_prompt: str=Field(min_length=1,max_length=1500)
+    camera: str=Field(min_length=1,max_length=200)
+    narration: str=Field(default="",max_length=3000)
+
 class ProjectInput(BaseModel):
     topic: str=Field(min_length=1,max_length=1000)
     duration_seconds: int=Field(ge=15,le=3600)
     script: str=Field(default="",max_length=100000)
     aesthetic: str=Field(default="documentary",min_length=1,max_length=200)
     creative_brief: str=Field(default="",max_length=2000)
+    storyboard: list[SceneDirection]=Field(default_factory=list,max_length=100)
 
 class StatsInput(BaseModel):
     provider: str
@@ -73,7 +80,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             row=db.execute("SELECT revision,body FROM projects WHERE id=?",(pid,)).fetchone()
         if row is None: raise HTTPException(404,"Project not found")
-        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"",**json.loads(row[1])}
+        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],**json.loads(row[1])}
     @app.get("/health")
     def health():
         return {"status":"ok","scope":"local"}
@@ -149,7 +156,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if target.exists():
                 # A previous attempt may have published before the job record was committed.
                 target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
-            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"))
+            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]))
             return {**result,"artifact_id":target.name}
         if job["kind"]=="pipeline":
             agent=os.environ.get("YST_USER_AGENT","")
@@ -203,7 +210,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             candidate=(result.get("correction") or {}).get("candidate") or {}
             if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
                 evidence=result;break
-        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"evidence":evidence})
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"evidence":evidence})
         background.add_task(drain)
         return job
     @app.get("/jobs/{jid}/media/{name}")
