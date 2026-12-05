@@ -66,7 +66,7 @@ action("useOriginal",async()=>useDraft(pipelineResult?.script));
 action("useCorrection",async()=>useDraft(pipelineResult?.correction?.candidate?.script));
 
 let videoJob=null;
-function clearVideo(){el("previewVideo").removeAttribute("src");el("previewVideo").load();for(const id of ["downloadVideo","downloadCaptions"])el(id).hidden=true;el("videoState").textContent="";}
+function clearVideo(){el("previewVideo").removeAttribute("src");el("previewVideo").load();for(const id of ["downloadVideo","downloadCaptions","downloadEvidence"])el(id).hidden=true;el("videoState").textContent="";}
 async function pollVideo(id){
  clearVideo();
  for(let i=0;i<300;i++){
@@ -75,7 +75,7 @@ async function pollVideo(id){
   if(j.status==="completed"){
    const url="/jobs/"+id+"/media/";
    el("previewVideo").src=url+"video.mp4";
-   for(const [key,name] of [["downloadVideo","video.mp4"],["downloadCaptions","captions.srt"]]){el(key).href=url+name;el(key).hidden=false;}
+   for(const [key,name] of [["downloadVideo","video.mp4"],["downloadCaptions","captions.srt"],["downloadEvidence","visual-evidence.json"]]){el(key).href=url+name;el(key).hidden=false;}
    return;
   }
   if(j.status==="failed")return;
