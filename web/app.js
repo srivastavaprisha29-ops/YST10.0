@@ -111,15 +111,31 @@ action("resumeCreative",async()=>{const jobs=await api(requireProject()+"/jobs")
 action("useCreative",async()=>{if(creativeJob&&(creativeJob.project_id!==project?.id||creativeJob.revision!==project?.revision))throw Error("Generate a current plan first");const rows=[...el("sceneEditor").querySelectorAll("fieldset")].map(f=>Object.fromEntries([...f.querySelectorAll("textarea")].map(t=>[t.name,t.value.trim()])));if(!rows.length||rows.some(s=>!s.narration||s.narration.split(/\\s+/).length>120||/\\n\\s*\\n/.test(s.narration)))throw Error("Each scene needs 1–120 words and no blank paragraphs");if(confirm("Apply storyboard and replace script? Review factual claims.")){storyboard=rows;el("script").value=rows.map(s=>s.narration).join("\\n\\n");await saveProject();creativeJob=null;}});
 
 async function pollShort(id){
- el("shortDownload").hidden=true;el("shortPreview").removeAttribute("src");el("shortPreview").load();
+ el("shortDownload").hidden=true;el("shortCaptions").hidden=true;el("shortPreview").removeAttribute("src");el("shortPreview").load();
  for(let i=0;i<300;i++){
   const j=await api("/jobs/"+id);
   el("shortState").textContent=j.status+" "+(j.result?.stage||j.error||"");
   if(j.status==="failed")throw Error("Short export failed: "+j.error);
-  if(j.status==="completed"){const url="/jobs/"+id+"/media/video.mp4";el("shortPreview").src=url;el("shortDownload").href=url;el("shortDownload").hidden=false;return;}
+  if(j.status==="completed"){const url="/jobs/"+id+"/media/video.mp4";el("shortPreview").src=url;el("shortDownload").href=url;el("shortDownload").hidden=false;el("shortCaptions").href="/jobs/"+id+"/media/captions.srt";el("shortCaptions").hidden=false;return;}
   await new Promise(r=>setTimeout(r,2000));
  }
  el("shortState").textContent="Still processing; refresh later.";
 }
 action("makeShort",async()=>{if(!videoJob||videoJob.project_id!==project?.id||videoJob.status!=="completed")throw Error("Open a completed video preview first");const j=await api(requireProject()+"/jobs/short","POST",{source_job:videoJob.id,start:Number(el("shortStart").value),end:Number(el("shortEnd").value)});await pollShort(j.id);});
 action("resumeShort",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="short");if(!j)throw Error("No Short found");await pollShort(j.id);});
+
+action("findHighlights",async()=>{
+ if(!videoJob||videoJob.project_id!==project?.id||videoJob.status!=="completed")throw Error("Open a completed video first");
+ const source=videoJob.id,j=await api(requireProject()+"/jobs/highlights?source_job="+source,"POST",{model:el("model").value});
+ for(let i=0;i<300;i++){
+  const state=await api("/jobs/"+j.id);el("shortState").textContent=state.status+" "+(state.result?.stage||state.error||"");
+  if(state.status==="failed")throw Error("Highlight selection failed: "+state.error);
+  if(state.status==="completed"){
+   el("highlightList").replaceChildren();
+   for(const clip of state.result.clips){const button=document.createElement("button");button.textContent=clip.hook+" ("+clip.start.toFixed(1)+"–"+clip.end.toFixed(1)+"s) — "+clip.reason;button.addEventListener("click",()=>{if(videoJob?.id!==source)return;el("shortStart").value=clip.start;el("shortEnd").value=clip.end;});el("highlightList").append(button);}
+   return;
+  }
+  await new Promise(r=>setTimeout(r,2000));
+ }
+ throw Error("Highlight job still processing");
+});
