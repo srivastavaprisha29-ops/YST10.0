@@ -11,7 +11,8 @@ from narrative import brief, produce
 import sqlite3
 import uuid
 from pathlib import Path
-from contextlib import closing
+from contextlib import closing, asynccontextmanager
+from local_worker import ownership
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -54,7 +55,17 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         db.execute("CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, revision INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL)")
     queue=Queue(path)
-    app=FastAPI(title="YST Studio local API",version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(app):
+        with ownership(path):
+            queue.recover()
+            worker=threading.Thread(target=drain,daemon=True)
+            worker.start()
+            try:yield
+            finally:
+                import asyncio
+                await asyncio.to_thread(worker.join)
+    app=FastAPI(title="YST Studio local API",version="0.1.0",lifespan=lifespan)
     def read(pid):
         with closing(connect()) as db:
             row=db.execute("SELECT revision,body FROM projects WHERE id=?",(pid,)).fetchone()
