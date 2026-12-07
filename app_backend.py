@@ -38,6 +38,8 @@ class ProjectInput(BaseModel):
     script: str=Field(default="",max_length=100000)
     aesthetic: str=Field(default="documentary",min_length=1,max_length=200)
     creative_brief: str=Field(default="",max_length=2000)
+    music: bool=False
+    music_level: float=Field(default=0.15,ge=0.01,le=0.35)
     voice_mode: Literal["standard","neural"]="standard"
     narration_speed: int=Field(default=150,ge=90,le=220)
     format: Literal["landscape","vertical"]="landscape"
@@ -93,7 +95,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             row=db.execute("SELECT revision,body FROM projects WHERE id=?",(pid,)).fetchone()
         if row is None: raise HTTPException(404,"Project not found")
-        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],"format":"landscape","voice_mode":"standard","narration_speed":150,**json.loads(row[1])}
+        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],"format":"landscape","voice_mode":"standard","narration_speed":150,"music":False,"music_level":0.15,**json.loads(row[1])}
     @app.get("/health")
     def health():
         return {"status":"ok","scope":"local"}
@@ -189,7 +191,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if target.exists():
                 # A previous attempt may have published before the job record was committed.
                 target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
-            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]),voice_mode=p.get("voice_mode","standard"),speed=p.get("narration_speed",150))
+            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]),voice_mode=p.get("voice_mode","standard"),speed=p.get("narration_speed",150),music=p.get("music",False),music_level=p.get("music_level",0.15))
             if p.get("format")=="vertical":
                 queue.stage(job["id"],"vertical export")
                 if not 1<=result["duration_seconds"]<=180:raise ValueError("Rendered narration must fit the 180-second vertical limit; shorten the script")
@@ -250,7 +252,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             candidate=(result.get("correction") or {}).get("candidate") or {}
             if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
                 evidence=result;break
-        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"format":p["format"],"voice_mode":p["voice_mode"],"narration_speed":p["narration_speed"],"evidence":evidence})
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"format":p["format"],"music":p["music"],"music_level":p["music_level"],"voice_mode":p["voice_mode"],"narration_speed":p["narration_speed"],"evidence":evidence})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/highlights",status_code=202)
