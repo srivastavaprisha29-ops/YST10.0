@@ -220,7 +220,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if target.exists():
                 # A previous attempt may have published before the job record was committed.
                 target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
-            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]),voice_mode=p.get("voice_mode","standard"),speed=p.get("narration_speed",150),music=p.get("music",False),music_level=p.get("music_level",0.15),transition=p.get("transition","cut"))
+            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]),voice_mode=p.get("voice_mode","standard"),speed=p.get("narration_speed",150),music=p.get("music",False),music_level=p.get("music_level",0.15),transition=p.get("transition","cut"),reuse_root=(artifacts/p["reuse_artifact"]) if p.get("reuse_artifact") else None,regenerate_scene=p.get("regenerate_scene",0))
             if p.get("format")=="vertical":
                 queue.stage(job["id"],"vertical export")
                 if not 1<=result["duration_seconds"]<=180:raise ValueError("Rendered narration must fit the 180-second vertical limit; shorten the script")
@@ -280,11 +280,18 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/video",status_code=202)
-    def queue_video(pid:str,revision:int,background:BackgroundTasks):
+    def queue_video(pid:str,revision:int,background:BackgroundTasks,source_job:str="",regenerate_scene:int=0):
         p=read(pid)
         if p["revision"]!=revision: raise HTTPException(409,"Project revision conflict")
         if not p["script"].strip(): raise HTTPException(422,"Reviewed script required")
         if p["format"]=="vertical" and p["duration_seconds"]>180:raise HTTPException(422,"Vertical projects require a duration of at most 180 seconds")
+        reuse_artifact=None
+        if source_job:
+            source=queue.get(source_job)
+            if not source or source["project_id"]!=pid or source["kind"]!="video" or source["status"]!="completed":raise HTTPException(422,"Choose a completed video from this project")
+            reuse_artifact=source["result"]["artifact_id"]
+            if not (artifacts/reuse_artifact).resolve().is_relative_to(artifacts.resolve()):raise HTTPException(422,"Invalid artifact")
+        if not 0<=regenerate_scene<=100:raise HTTPException(422,"Invalid scene number")
         evidence=None
         for item in queue.list_project(pid):
             if item["kind"]!="pipeline" or item["status"]!="completed":continue
@@ -293,7 +300,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             candidate=(result.get("correction") or {}).get("candidate") or {}
             if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
                 evidence=result;break
-        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"format":p["format"],"transition":p["transition"],"music":p["music"],"music_level":p["music_level"],"voice_mode":p["voice_mode"],"narration_speed":p["narration_speed"],"evidence":evidence})
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"format":p["format"],"reuse_artifact":reuse_artifact,"regenerate_scene":regenerate_scene,"transition":p["transition"],"music":p["music"],"music_level":p["music_level"],"voice_mode":p["voice_mode"],"narration_speed":p["narration_speed"],"evidence":evidence})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/highlights",status_code=202)
