@@ -6,6 +6,7 @@ import os
 from production_jobs import Queue
 from research_pipeline import execute
 from creative_director import direct
+from youtube_intelligence import analyze
 from shorts_render import render as render_short
 from shorts_intelligence import suggest,captions
 import tempfile
@@ -98,7 +99,15 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],"format":"landscape","voice_mode":"standard","narration_speed":150,"music":False,"music_level":0.15,**json.loads(row[1])}
     @app.get("/health")
     def health():
-        return {"status":"ok","scope":"local"}
+        import shutil
+        import urllib.request
+        tools={name:bool(shutil.which(name)) for name in ("ffmpeg","ffprobe","espeak-ng")}
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=2) as response:
+                models=[m["name"] for m in json.loads(response.read(1000000)).get("models",[])]
+            reachable=True
+        except (OSError,ValueError,KeyError,TypeError):models=[];reachable=False
+        return {"status":"ok","scope":"local","tools":tools,"ollama_reachable":reachable,"models":models,"research_configured":bool(os.environ.get("YST_USER_AGENT","").strip()),"voice_configured":bool(os.environ.get("YST_VOICE_CONFIG")),"visual_configured":bool(os.environ.get("YST_VISUAL_CONFIG")),"music_configured":bool(os.environ.get("YST_MUSIC_CONFIG"))}
     @app.post("/projects",status_code=201)
     def create(body:ProjectInput):
         pid=uuid.uuid4().hex
@@ -163,6 +172,9 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     artifacts=path.parent/"video-jobs"
     def execute_job(job):
         p=job["payload"]
+        if job["kind"]=="intelligence":
+            queue.stage(job["id"],"editorial analysis")
+            return analyze(p["topic"],p["script"],p["aesthetic"],model=p["model"])
         if job["kind"]=="highlights":
             queue.stage(job["id"],"AI highlight selection")
             source=(artifacts/p["source_artifact"]/"audio/audio.json").resolve()
@@ -213,7 +225,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     worker_lock=threading.Lock()
     def drain():
         with worker_lock:
-            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job,"short":execute_job,"highlights":execute_job}): pass
+            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job,"short":execute_job,"highlights":execute_job,"intelligence":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
@@ -224,6 +236,12 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     def queue_draft(pid:str,body:DraftInput,background:BackgroundTasks):
         p=read(pid)
         job=queue.submit(p,"draft",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/intelligence",status_code=202)
+    def queue_intelligence(pid:str,body:ResearchInput,background:BackgroundTasks):
+        p=read(pid)
+        job=queue.submit(p,"intelligence",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"model":body.model})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/creative",status_code=202)

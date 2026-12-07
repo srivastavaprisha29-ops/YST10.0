@@ -35,6 +35,8 @@ if __name__=="__main__":
                 errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
                 page.on("dialog",lambda d:d.accept())
                 page.goto("http://127.0.0.1:18765/")
+                page.locator("#checkRuntime").click()
+                expect(page.locator("#runtimeState")).to_contain_text("ffmpeg: available")
                 page.locator("#topic").fill("Fixture population")
                 page.locator("#duration").fill("15")
                 page.locator("#save").click()
@@ -48,6 +50,7 @@ if __name__=="__main__":
                 page.locator("#produceVideo").click()
                 expect(page.locator("#videoState")).to_contain_text("completed",timeout=180000)
                 expect(page.locator("#downloadVideo")).to_be_visible()
+                expect(page.locator("#measuredTimeline button").first).to_be_visible()
                 with page.expect_download() as download:
                     page.locator("#downloadVideo").click()
                 assert b"ftyp" in Path(download.value.path()).read_bytes()[:32]
