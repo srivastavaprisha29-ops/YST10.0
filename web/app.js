@@ -79,7 +79,7 @@ async function pollVideo(id){
    const url="/jobs/"+id+"/media/";
    el("previewVideo").src=url+"video.mp4";
    for(const [key,name] of [["downloadVideo","video.mp4"],["downloadCaptions","captions.srt"],["downloadEvidence","visual-evidence.json"]]){el(key).href=url+name;el(key).hidden=false;}
-   el("videoState").textContent+=" — reused "+(j.result.reused_visual_count??0)+" / "+j.result.scene_count+" visuals";
+   el("videoState").textContent+=" — reused "+(j.result.reused_visual_count??0)+" / "+j.result.scene_count+" visuals; reused "+(j.result.reused_audio_count??0)+" narration clips"+(j.result.production_wall_seconds?" — "+j.result.production_wall_seconds.toFixed(1)+"s production time":"");
    try{const report=await api(url+"audio.json");renderTimeline(report);}catch(e){el("videoState").textContent+=" — timeline unavailable";}
    return;
   }
