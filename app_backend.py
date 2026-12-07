@@ -8,6 +8,7 @@ from research_pipeline import execute
 from creative_director import direct
 from youtube_intelligence import analyze
 from thumbnail import render as render_thumbnail
+from channel_analytics import report as channel_report
 from shorts_render import render as render_short
 from shorts_intelligence import suggest,captions
 import tempfile
@@ -137,6 +138,14 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             changed=db.execute("UPDATE projects SET revision=revision+1,body=? WHERE id=? AND revision=?",(body.model_dump_json(),pid,revision)).rowcount
             if not changed: raise HTTPException(409,"Project revision conflict")
         return read(pid)
+    @app.get("/channel-analytics")
+    def analytics(start:str,end:str):
+        token=os.environ.get("YST_YOUTUBE_ACCESS_TOKEN","")
+        if not token:raise HTTPException(503,"Channel authorization is not configured")
+        try:return channel_report(token,start,end)
+        except ValueError:raise HTTPException(422,"Invalid date range or analytics response")
+        except (OSError,KeyError,TypeError):raise HTTPException(502,"Analytics provider unavailable or authorization expired")
+
     @app.post("/statistics")
     def stats(body:StatsInput):
         if body.provider not in providers: raise HTTPException(422,"Unsupported provider")
