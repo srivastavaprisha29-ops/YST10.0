@@ -190,9 +190,9 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]))
             if p.get("format")=="vertical":
                 queue.stage(job["id"],"vertical export")
-                render_short(target/"video.mp4",target/"vertical.mp4",0,min(180,result["duration_seconds"]))
+                if not 1<=result["duration_seconds"]<=180:raise ValueError("Rendered narration must fit the 180-second vertical limit; shorten the script")
+                render_short(target/"video.mp4",target/"vertical.mp4",0,result["duration_seconds"])
                 (target/"vertical.mp4").replace(target/"video.mp4")
-                result["duration_seconds"]=min(180,result["duration_seconds"])
                 result["format"]="vertical"
             return {**result,"artifact_id":target.name}
         if job["kind"]=="pipeline":
