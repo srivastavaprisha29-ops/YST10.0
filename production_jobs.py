@@ -57,5 +57,8 @@ class Queue:
             result=handlers[job["kind"]](job)
             self.finish(job["id"],result=result)
         except Exception as exc:
-            self.finish(job["id"],error=type(exc).__name__)
+            stage=(self.get(job["id"]).get("result") or {}).get("stage","starting")
+            # Do not expose arbitrary exception strings, paths or credentials.
+            hints={"research":"Check local Ollama and internet access.","writing":"Check model response and evidence; retry or provide reviewed narration.","narration":"Check voice configuration and speech executable.","visuals":"Check local visual workflow and model availability.","soundtrack mixing":"Check approved soundtrack configuration and FFmpeg.","assembly":"Check FFmpeg and available disk space.","editorial analysis":"Check local Ollama and retry."}
+            self.finish(job["id"],error=f"{stage}: {type(exc).__name__}. {hints.get(stage,'Inspect local service logs and retry.')}")
         return True
