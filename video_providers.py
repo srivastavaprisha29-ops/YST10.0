@@ -83,3 +83,24 @@ class ComfyLocal:
         except Exception:
             target.unlink(missing_ok=True)
             raise
+
+    def download_image(self,entry,target):
+        from PIL import Image
+        if entry.get("type")!="output" or Path(entry["filename"]).suffix.lower() not in (".png",".jpg",".jpeg",".webp"):
+            raise ValueError("Expected image output")
+        query=urllib.parse.urlencode({k:entry.get(k,"") for k in ("filename","subfolder","type")})
+        target=Path(target)
+        if target.exists():raise FileExistsError(target)
+        try:
+            with urllib.request.urlopen(self.base+"/view?"+query,timeout=60) as response,target.open("xb") as out:
+                total=0
+                while chunk:=response.read(1048576):
+                    total+=len(chunk)
+                    if total>32*1048576:raise ValueError("Image exceeds 32 MiB")
+                    out.write(chunk)
+            with Image.open(target) as im:
+                if im.width*im.height>16000000:raise ValueError("Image dimensions exceed limit")
+                im.verify()
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
