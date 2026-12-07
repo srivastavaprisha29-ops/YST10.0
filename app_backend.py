@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from typing import Literal
 from statistics_evidence import world_bank
 from statistical_series import imf
 from script_audit import audit
@@ -37,12 +38,14 @@ class ProjectInput(BaseModel):
     script: str=Field(default="",max_length=100000)
     aesthetic: str=Field(default="documentary",min_length=1,max_length=200)
     creative_brief: str=Field(default="",max_length=2000)
+    format: Literal["landscape","vertical"]="landscape"
     storyboard: list[SceneDirection]=Field(default_factory=list,max_length=100)
 
 class ShortInput(BaseModel):
     source_job: str
     start: float=Field(ge=0)
     end: float=Field(gt=0)
+    framing: Literal["fit","crop"]="fit"
 
 class StatsInput(BaseModel):
     provider: str
@@ -88,7 +91,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             row=db.execute("SELECT revision,body FROM projects WHERE id=?",(pid,)).fetchone()
         if row is None: raise HTTPException(404,"Project not found")
-        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],**json.loads(row[1])}
+        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],"format":"landscape",**json.loads(row[1])}
     @app.get("/health")
     def health():
         return {"status":"ok","scope":"local"}
@@ -169,7 +172,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if not source.is_relative_to(artifacts.resolve()):raise ValueError("Invalid source")
             with tempfile.TemporaryDirectory(dir=artifacts) as tmp:
                 work=Path(tmp)/"clip";work.mkdir()
-                result=render_short(source,work/"video.mp4",p["start"],p["end"])
+                result=render_short(source,work/"video.mp4",p["start"],p["end"],framing=p.get("framing","fit"))
                 report=json.loads((source.parent/"audio/audio.json").read_text())
                 (work/"audio").mkdir()
                 (work/"audio/captions.srt").write_text(captions(report,p["start"],p["end"]),encoding="utf-8")
@@ -185,6 +188,12 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
                 # A previous attempt may have published before the job record was committed.
                 target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
             result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]))
+            if p.get("format")=="vertical":
+                queue.stage(job["id"],"vertical export")
+                if not 1<=result["duration_seconds"]<=180:raise ValueError("Rendered narration must fit the 180-second vertical limit; shorten the script")
+                render_short(target/"video.mp4",target/"vertical.mp4",0,result["duration_seconds"])
+                (target/"vertical.mp4").replace(target/"video.mp4")
+                result["format"]="vertical"
             return {**result,"artifact_id":target.name}
         if job["kind"]=="pipeline":
             agent=os.environ.get("YST_USER_AGENT","")
@@ -230,6 +239,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         p=read(pid)
         if p["revision"]!=revision: raise HTTPException(409,"Project revision conflict")
         if not p["script"].strip(): raise HTTPException(422,"Reviewed script required")
+        if p["format"]=="vertical" and p["duration_seconds"]>180:raise HTTPException(422,"Vertical projects require a duration of at most 180 seconds")
         evidence=None
         for item in queue.list_project(pid):
             if item["kind"]!="pipeline" or item["status"]!="completed":continue
@@ -238,7 +248,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             candidate=(result.get("correction") or {}).get("candidate") or {}
             if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
                 evidence=result;break
-        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"evidence":evidence})
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"format":p["format"],"evidence":evidence})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/highlights",status_code=202)
@@ -258,7 +268,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             raise HTTPException(422,"Choose a completed video from this project")
         if not 1<=body.end-body.start<=180 or body.end>source["result"]["duration_seconds"]:
             raise HTTPException(422,"Invalid clip range")
-        job=queue.submit(p,"short",{"source_artifact":source["result"]["artifact_id"],"start":body.start,"end":body.end})
+        job=queue.submit(p,"short",{"source_artifact":source["result"]["artifact_id"],"start":body.start,"end":body.end,"framing":body.framing})
         background.add_task(drain)
         return job
     @app.get("/jobs/{jid}/media/{name}")
