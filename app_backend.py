@@ -5,6 +5,7 @@ from studio_production import produce as produce_video
 import os
 from production_jobs import Queue
 from research_pipeline import execute
+from fiction_script import draft as draft_fiction
 from creative_director import direct
 from youtube_intelligence import analyze
 from thumbnail import render as render_thumbnail
@@ -72,6 +73,7 @@ class AuditInput(BaseModel):
     series: dict
 
 class ResearchInput(BaseModel):
+    content_mode: Literal["factual","fiction"]="factual"
     model: str=Field(default="qwen2.5:7b",max_length=100)
     max_calls: int=Field(default=6,ge=1,le=12)
 
@@ -228,6 +230,9 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
                 (target/"vertical.mp4").replace(target/"video.mp4")
                 result["format"]="vertical"
             return {**result,"artifact_id":target.name}
+        if job["kind"]=="pipeline" and p.get("content_mode")=="fiction":
+            queue.stage(job["id"],"fictional writing")
+            return draft_fiction(p["topic"],p["duration_seconds"],p["aesthetic"],p["creative_brief"],model=p["model"])
         if job["kind"]=="pipeline":
             agent=os.environ.get("YST_USER_AGENT","")
             if not agent.strip(): raise ValueError("Research user agent missing")
