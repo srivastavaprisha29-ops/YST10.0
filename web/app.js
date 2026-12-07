@@ -49,6 +49,7 @@ function renderJob(job){
   }
   el("seriesList").append(heading,table);
  }
+ if(result.fictional)el("jobState").textContent+=" — Fictional draft; review before use";
  el("originalDraft").textContent=result.script||"No draft available";
  el("correctedDraft").textContent=result.correction?.candidate?.script||"No improved candidate";
  show("pipelineAudit",{original:result.audit,correction:result.correction?.candidate?.audit});
@@ -62,7 +63,7 @@ async function poll(id){
  }
  el("jobState").textContent="Still processing. Refresh latest job to resume.";
 }
-action("pipeline",async()=>{await ensureSaved();const job=await api(requireProject()+"/jobs/pipeline","POST",{model:el("model").value});await poll(job.id);});
+action("pipeline",async()=>{await ensureSaved();const job=await api(requireProject()+"/jobs/pipeline","POST",{model:el("model").value,content_mode:el("contentMode").value});await poll(job.id);});
 action("resume",async()=>{const jobs=await api(requireProject()+"/jobs");const job=jobs.find(j=>j.kind==="pipeline");if(!job)throw Error("No pipeline job found");await poll(job.id);});
 action("retryJob",async()=>{if(!latestJob||latestJob.status!=="failed"||latestJob.stale)throw Error("Select a current failed job");await api("/jobs/"+latestJob.id+"/retry","POST");await poll(latestJob.id);});
 function useDraft(text){if(!pipelineResult||!latestJob||latestJob.revision!==project?.revision||!text)throw Error("No current draft available");if(el("script").value&&!confirm("Replace editor text?"))return;el("script").value=text;}
