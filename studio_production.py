@@ -11,7 +11,7 @@ from scene_visuals import configured
 from av_timeline import plan,assemble
 from animation_render import render as animate
 
-def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="documentary"):
+def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="documentary",storyboard=None):
     paragraphs=[p.strip() for p in re.split(r"\n\s*\n",script) if p.strip()]
     charts=select(script,evidence)
     scenes=[]
@@ -28,6 +28,11 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="docum
             scenes.append({"narration":narration,"title":topic,"chart":next((c for c in charts if start<=c["start"] and c["end"]<=end),None)})
         cursor=offset+len(p)
     if not 1<=len(scenes)<=100: raise ValueError("Script must contain 1–100 scenes")
+    directions=storyboard or []
+    if directions and len(directions)!=len(scenes):
+        raise ValueError("Storyboard must match narration scene count")
+    if directions and any(" ".join(d.get("narration","").split())!=s["narration"] for d,s in zip(directions,scenes)):
+        raise ValueError("Storyboard narration differs from reviewed script")
     root=Path(root)
     root.parent.mkdir(parents=True,exist_ok=True)
     if root.exists(): raise FileExistsError(root)
@@ -41,7 +46,9 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="docum
         visual_records=[]
         generator=configured()
         for i,s in enumerate(scenes,1):
-            im=Image.new("RGB",(1280,720),(20,30,45));d=ImageDraw.Draw(im)
+            direction=directions[i-1] if directions else {}
+            palettes={"vintage documentary":(55,43,31),"minimalist motion graphics":(15,15,18),"cinematic editorial":(24,20,30),"scientific visualization":(12,38,54)}
+            im=Image.new("RGB",(1280,720),palettes.get(aesthetic.casefold(),(20,30,45)));d=ImageDraw.Draw(im)
             font=ImageFont.load_default(size=36)
             import textwrap
             d.text((80,65),"\n".join(textwrap.wrap(topic[:160],45)),font=font,fill="white")
@@ -51,12 +58,13 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="docum
             if generator and not s["chart"]:
                 clip=work/f"visual-{i}.mp4"
                 prompt="Illustrative scene, no text. Aesthetic: "+aesthetic+". Content: "+s["narration"][:1500]
+                if direction:prompt=("Aesthetic: "+aesthetic+". "+direction["visual_prompt"]+". Camera: "+direction["camera"])[:2000]
                 record=generator(prompt,clip,max(1,round(audio["scenes"][i-1]["duration_seconds"])))
                 visual_records.append({"scene":i,"generated":record})
                 clips.append(clip)
                 continue
             still=work/f"visual-{i}.png";im.save(still)
-            clip=work/f"visual-{i}.mp4";animate(still,clip,seconds=1,motion="hold");clips.append(clip)
+            clip=work/f"visual-{i}.mp4";animate(still,clip,seconds=1,motion="zoom" if "zoom" in direction.get("camera","").lower() else "pan" if "pan" in direction.get("camera","").lower() else "hold");clips.append(clip)
         stage("assembly")
         assemble(audio,work/"audio",clips,work/"raw.mp4")
         stage("verification")
@@ -64,7 +72,7 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="docum
         subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(work/"video.mp4"),"-f","null","-"],check=True,timeout=900,capture_output=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(work/"video.mp4")]))
         if abs(duration-audio["duration_seconds"])>max(.3,.08*len(scenes)): raise ValueError("Video duration mismatch")
-        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"generated_footage_and_evidence_charts" if visual_records else "evidence_charts_and_text_cards","aesthetic":aesthetic,"generated_count":len(visual_records),"chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
+        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"generated_footage_and_evidence_charts" if visual_records else "evidence_charts_and_text_cards","aesthetic":aesthetic,"storyboard_scene_count":len(directions),"generated_count":len(visual_records),"chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
         (work/"timeline.json").write_text(json.dumps(timeline))
         (work/"visual-evidence.json").write_text(json.dumps([{"scene":i,"chart":s["chart"]} for i,s in enumerate(scenes,1) if s["chart"]]+visual_records))
         (work/"raw.mp4").unlink()

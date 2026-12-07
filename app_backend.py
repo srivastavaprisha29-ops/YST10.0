@@ -5,6 +5,10 @@ from studio_production import produce as produce_video
 import os
 from production_jobs import Queue
 from research_pipeline import execute
+from creative_director import direct
+from shorts_render import render as render_short
+from shorts_intelligence import suggest,captions
+import tempfile
 from fastapi import BackgroundTasks
 from ai_tools import run
 from narrative import brief, produce
@@ -21,12 +25,24 @@ from statistics_evidence import world_bank
 from statistical_series import imf
 from script_audit import audit
 
+class SceneDirection(BaseModel):
+    purpose: str=Field(min_length=1,max_length=300)
+    visual_prompt: str=Field(min_length=1,max_length=1500)
+    camera: str=Field(min_length=1,max_length=200)
+    narration: str=Field(default="",max_length=3000)
+
 class ProjectInput(BaseModel):
     topic: str=Field(min_length=1,max_length=1000)
     duration_seconds: int=Field(ge=15,le=3600)
     script: str=Field(default="",max_length=100000)
     aesthetic: str=Field(default="documentary",min_length=1,max_length=200)
     creative_brief: str=Field(default="",max_length=2000)
+    storyboard: list[SceneDirection]=Field(default_factory=list,max_length=100)
+
+class ShortInput(BaseModel):
+    source_job: str
+    start: float=Field(ge=0)
+    end: float=Field(gt=0)
 
 class StatsInput(BaseModel):
     provider: str
@@ -72,7 +88,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         with closing(connect()) as db:
             row=db.execute("SELECT revision,body FROM projects WHERE id=?",(pid,)).fetchone()
         if row is None: raise HTTPException(404,"Project not found")
-        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"",**json.loads(row[1])}
+        return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],**json.loads(row[1])}
     @app.get("/health")
     def health():
         return {"status":"ok","scope":"local"}
@@ -140,12 +156,35 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     artifacts=path.parent/"video-jobs"
     def execute_job(job):
         p=job["payload"]
+        if job["kind"]=="highlights":
+            queue.stage(job["id"],"AI highlight selection")
+            source=(artifacts/p["source_artifact"]/"audio/audio.json").resolve()
+            if not source.is_relative_to(artifacts.resolve()):raise ValueError("Invalid source")
+            return {"clips":suggest(json.loads(source.read_text()),p["model"]),"source_job":p["source_job"],"publication_ready":False}
+        if job["kind"]=="short":
+            queue.stage(job["id"],"vertical rendering")
+            artifacts.mkdir(parents=True,exist_ok=True)
+            target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
+            source=(artifacts/p["source_artifact"]/"video.mp4").resolve()
+            if not source.is_relative_to(artifacts.resolve()):raise ValueError("Invalid source")
+            with tempfile.TemporaryDirectory(dir=artifacts) as tmp:
+                work=Path(tmp)/"clip";work.mkdir()
+                result=render_short(source,work/"video.mp4",p["start"],p["end"])
+                report=json.loads((source.parent/"audio/audio.json").read_text())
+                (work/"audio").mkdir()
+                (work/"audio/captions.srt").write_text(captions(report,p["start"],p["end"]),encoding="utf-8")
+                result["caption_review_required"]=True
+                work.rename(target)
+            return {**result,"artifact_id":target.name}
+        if job["kind"]=="creative":
+            queue.stage(job["id"],"creative planning")
+            return direct(p["topic"],p["duration_seconds"],p["aesthetic"],p["creative_brief"],p["script"],model=p["model"])
         if job["kind"]=="video":
             target=artifacts/job["id"]
             if target.exists():
                 # A previous attempt may have published before the job record was committed.
                 target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
-            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"))
+            result=produce_video(p["script"],p["topic"],target,lambda stage:queue.stage(job["id"],stage),evidence=p.get("evidence"),aesthetic=p.get("aesthetic","documentary"),storyboard=p.get("storyboard",[]))
             return {**result,"artifact_id":target.name}
         if job["kind"]=="pipeline":
             agent=os.environ.get("YST_USER_AGENT","")
@@ -161,7 +200,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     worker_lock=threading.Lock()
     def drain():
         with worker_lock:
-            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job}): pass
+            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job,"short":execute_job,"highlights":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
@@ -172,6 +211,12 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     def queue_draft(pid:str,body:DraftInput,background:BackgroundTasks):
         p=read(pid)
         job=queue.submit(p,"draft",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/creative",status_code=202)
+    def queue_creative(pid:str,body:ResearchInput,background:BackgroundTasks):
+        p=read(pid)
+        job=queue.submit(p,"creative",{**p,"model":body.model})
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/pipeline",status_code=202)
@@ -193,13 +238,33 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             candidate=(result.get("correction") or {}).get("candidate") or {}
             if prior["payload"]["topic"]==p["topic"] and p["script"] in (result.get("script"),candidate.get("script")):
                 evidence=result;break
-        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"evidence":evidence})
+        job=queue.submit(p,"video",{"topic":p["topic"],"script":p["script"],"aesthetic":p["aesthetic"],"storyboard":p["storyboard"],"evidence":evidence})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/highlights",status_code=202)
+    def queue_highlights(pid:str,source_job:str,body:ResearchInput,background:BackgroundTasks):
+        p=read(pid)
+        source=queue.get(source_job)
+        if not source or source["project_id"]!=pid or source["kind"]!="video" or source["status"]!="completed":
+            raise HTTPException(422,"Choose a completed video from this project")
+        job=queue.submit(p,"highlights",{"source_job":source_job,"source_artifact":source["result"]["artifact_id"],"model":body.model})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/short",status_code=202)
+    def queue_short(pid:str,body:ShortInput,background:BackgroundTasks):
+        p=read(pid)
+        source=queue.get(body.source_job)
+        if not source or source["project_id"]!=pid or source["kind"]!="video" or source["status"]!="completed":
+            raise HTTPException(422,"Choose a completed video from this project")
+        if not 1<=body.end-body.start<=180 or body.end>source["result"]["duration_seconds"]:
+            raise HTTPException(422,"Invalid clip range")
+        job=queue.submit(p,"short",{"source_artifact":source["result"]["artifact_id"],"start":body.start,"end":body.end})
         background.add_task(drain)
         return job
     @app.get("/jobs/{jid}/media/{name}")
     def media(jid:str,name:str):
         job=queue.get(jid)
-        if not job or job["kind"]!="video" or job["status"]!="completed": raise HTTPException(404,"Video unavailable")
+        if not job or job["kind"] not in ("video","short") or job["status"]!="completed": raise HTTPException(404,"Video unavailable")
         allowed={"video.mp4":"video.mp4","captions.srt":"audio/captions.srt","audio.json":"audio/audio.json","visual-evidence.json":"visual-evidence.json"}
         if name not in allowed: raise HTTPException(404,"Unknown artifact")
         root=artifacts.resolve()
