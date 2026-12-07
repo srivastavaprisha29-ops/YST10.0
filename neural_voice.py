@@ -29,3 +29,12 @@ class Piper:
         if voice!="piper": raise ValueError("Configured Piper voice requires voice=piper")
         if digest(self.model)!=self.model_sha256 or digest(self.config)!=self.config_sha256: raise ValueError("Voice assets changed")
         subprocess.run([self.executable,"--model",str(self.model),"--config",str(self.config),"--output_file",str(output),"--length_scale",str(150/speed)],input=pronunciation(text,self.replacements),text=True,check=True,timeout=180,capture_output=True)
+
+def configured(env=None):
+    import os
+    env=os.environ if env is None else env
+    path=env.get("YST_VOICE_CONFIG")
+    if not path:return None
+    data=json.loads(Path(path).read_text())
+    if data.get("approved") is not True:raise ValueError("Voice configuration not approved")
+    return Piper(data["model"],data["config"],data["model_sha256"],data["config_sha256"],executable=data.get("executable","piper"),replacements=data.get("replacements"))
