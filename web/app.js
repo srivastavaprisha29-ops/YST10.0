@@ -10,7 +10,7 @@ async function api(path,method="GET",body){
 function action(id,fn){el(id).addEventListener("click",async()=>{if(busy)return;busy=true;const buttons=[...document.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);el("status").textContent="Working…";try{await fn();el("status").textContent="Completed";}catch(e){el("status").textContent="Error: "+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);el("apply").disabled=!generated;}});}
 function requireProject(){if(!project)throw Error("Save a project first");return "/projects/"+project.id;}
 let storyboard=[];
-function clearResults(){el("thumbPreview").hidden=true;el("thumbDownload").hidden=true;el("thumbState").textContent="";el("analysisResults").replaceChildren();el("analysisState").textContent="";storyboard=[];creativeJob=null;el("sceneEditor").replaceChildren();el("creativeState").textContent="";videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
+function clearResults(){el("shortPreview").removeAttribute("src");el("shortPreview").load();el("shortDownload").hidden=true;el("shortCaptions").hidden=true;el("highlightList").replaceChildren();el("shortState").textContent="";el("regenerateScene").value=0;el("thumbPreview").hidden=true;el("thumbDownload").hidden=true;el("thumbState").textContent="";el("analysisResults").replaceChildren();el("analysisState").textContent="";storyboard=[];creativeJob=null;el("sceneEditor").replaceChildren();el("creativeState").textContent="";videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
 function load(p){project=p;el("transition").value=p.transition||"cut";el("musicEnabled").checked=!!p.music;el("musicLevel").value=p.music_level??0.15;el("voiceMode").value=p.voice_mode||"standard";el("voiceSpeed").value=p.narration_speed||150;el("videoFormat").value=p.format||"landscape";el("topic").value=p.topic;el("duration").value=p.duration_seconds;el("script").value=p.script;el("aesthetic").value=p.aesthetic||"documentary";el("creativeBrief").value=p.creative_brief||"";storyboard=p.storyboard||[];renderScenes(storyboard);}
 async function saveProject(){const body={topic:el("topic").value.trim(),duration_seconds:Number(el("duration").value),script:el("script").value,aesthetic:el("aesthetic").value.trim()||"documentary",creative_brief:el("creativeBrief").value,storyboard:storyboard,transition:el("transition").value,music:el("musicEnabled").checked,music_level:Number(el("musicLevel").value),voice_mode:el("voiceMode").value,narration_speed:Number(el("voiceSpeed").value),format:el("videoFormat").value};if(body.storyboard.length&&body.storyboard.map(s=>s.narration).join("\n\n")!==body.script)body.storyboard=[];if(!body.topic)throw Error("Enter a video topic first");load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;pipelineResult=null;await refresh();}
 async function ensureSaved(){if(!project||el("transition").value!==project.transition||el("musicEnabled").checked!==project.music||Number(el("musicLevel").value)!==project.music_level||el("voiceMode").value!==project.voice_mode||Number(el("voiceSpeed").value)!==project.narration_speed||el("videoFormat").value!==project.format||el("topic").value!==project.topic||Number(el("duration").value)!==project.duration_seconds||el("script").value!==project.script||el("aesthetic").value!==project.aesthetic||el("creativeBrief").value!==project.creative_brief)await saveProject();}
@@ -79,7 +79,8 @@ async function pollVideo(id){
    const url="/jobs/"+id+"/media/";
    el("previewVideo").src=url+"video.mp4";
    for(const [key,name] of [["downloadVideo","video.mp4"],["downloadCaptions","captions.srt"],["downloadEvidence","visual-evidence.json"]]){el(key).href=url+name;el(key).hidden=false;}
-   const report=await api(url+"audio.json");renderTimeline(report);
+   el("videoState").textContent+=" — reused "+(j.result.reused_visual_count??0)+" / "+j.result.scene_count+" visuals";
+   try{const report=await api(url+"audio.json");renderTimeline(report);}catch(e){el("videoState").textContent+=" — timeline unavailable";}
    return;
   }
   if(j.status==="failed")throw Error("Video generation failed: "+(j.error||"Unknown error"));
@@ -93,7 +94,7 @@ action("retryVideo",async()=>{if(!videoJob||videoJob.status!=="failed"||videoJob
 
 let creativeJob=null;
 function readScenes(){return [...el("sceneEditor").querySelectorAll("fieldset")].map(f=>Object.fromEntries([...f.querySelectorAll("textarea")].map(t=>[t.name,t.value.trim()])));}
-function renderScenes(rows){el("sceneEditor").replaceChildren();rows.forEach((s,i)=>{const f=document.createElement("fieldset"),l=document.createElement("legend");l.textContent="Scene "+(i+1);f.append(l);for(const [label,delta] of [["Move earlier",-1],["Move later",1]]){const button=document.createElement("button");button.type="button";button.textContent=label;button.disabled=i+delta<0||i+delta>=rows.length;button.addEventListener("click",()=>{if(busy)return;const edited=readScenes();[edited[i],edited[i+delta]]=[edited[i+delta],edited[i]];renderScenes(edited);});f.append(button);}for(const key of ["purpose","visual_prompt","camera","narration"]){const label=document.createElement("label"),t=document.createElement("textarea");label.textContent=key.replace("_"," ");t.name=key;t.value=s[key]||"";t.rows=key==="narration"?4:2;label.append(t);f.append(label);}el("sceneEditor").append(f);});}
+function renderScenes(rows){el("sceneEditor").replaceChildren();rows.forEach((s,i)=>{const f=document.createElement("fieldset"),l=document.createElement("legend");l.textContent="Scene "+(i+1);f.append(l);for(const [label,delta] of [["Move earlier",-1],["Move later",1]]){const button=document.createElement("button");button.type="button";button.textContent=label;button.disabled=i+delta<0||i+delta>=rows.length;button.addEventListener("click",()=>{if(busy||i+delta<0||i+delta>=rows.length)return;const edited=readScenes();[edited[i],edited[i+delta]]=[edited[i+delta],edited[i]];renderScenes(edited);});f.append(button);}for(const key of ["purpose","visual_prompt","camera","narration"]){const label=document.createElement("label"),t=document.createElement("textarea");label.textContent=key.replace("_"," ");t.name=key;t.value=s[key]||"";t.rows=key==="narration"?4:2;label.append(t);f.append(label);}el("sceneEditor").append(f);});}
 async function pollCreative(id){
  for(let i=0;i<300;i++){
   const j=await api("/jobs/"+id);creativeJob=j;
@@ -146,7 +147,7 @@ function renderTimeline(report){
  const root=el("measuredTimeline");root.replaceChildren();
  const total=report.duration_seconds;
  for(const scene of report.scenes){
-  const button=document.createElement("button");button.type="button";button.textContent="Scene "+scene.scene+" · "+scene.start_seconds.toFixed(1)+"–"+scene.end_seconds.toFixed(1)+"s";button.title=scene.narration;button.style.flexGrow=String(scene.duration_seconds/total);button.addEventListener("click",()=>{el("previewVideo").currentTime=scene.start_seconds;});root.append(button);
+  const button=document.createElement("button");button.type="button";button.textContent="Scene "+scene.scene+" · "+scene.start_seconds.toFixed(1)+"–"+scene.end_seconds.toFixed(1)+"s";button.title=scene.narration;button.style.flexGrow=String(scene.duration_seconds/total);button.addEventListener("click",()=>{el("previewVideo").currentTime=scene.start_seconds;el("regenerateScene").value=scene.scene;});root.append(button);
  }
 }
 
@@ -182,3 +183,13 @@ async function pollThumbnail(id){
 }
 action("makeThumbnail",async()=>{await ensureSaved();const j=await api(requireProject()+"/jobs/thumbnail","POST",{text:el("thumbText").value,prompt:el("thumbPrompt").value,layout:el("thumbLayout").value,ai:el("thumbAI").checked});await pollThumbnail(j.id);});
 action("resumeThumbnail",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="thumbnail");if(!j)throw Error("No thumbnail found");await pollThumbnail(j.id);});
+
+action("regenerateVideo",async()=>{
+ if(!videoJob||videoJob.project_id!==project?.id||videoJob.status!=="completed")throw Error("Open a completed video first");
+ const source=videoJob.id,n=Number(el("regenerateScene").value);
+ if(!Number.isInteger(n)||n<0||n>videoJob.result.scene_count)throw Error("Choose a valid scene number");
+ await ensureSaved();
+ if(!confirm("Rebuild video using eligible previous visual assets? Narration and final assembly will be rendered again."))return;
+ const j=await api(requireProject()+"/jobs/video?revision="+project.revision+"&source_job="+encodeURIComponent(source)+"&regenerate_scene="+n,"POST");
+ await pollVideo(j.id);
+});
