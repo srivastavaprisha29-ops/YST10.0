@@ -34,6 +34,7 @@ function renderJob(job){
  if(job.status!=="completed"||!job.result)return;
  const result=job.result;
  if(!job.stale)pipelineResult=result;
+ if(result.recovery){const errors=Object.entries(result.recovery.provider_errors||{}).map(([k,v])=>k+": "+v);el("jobState").textContent+=" — Direct research recovery"+(errors.length?" ("+errors.join(", ")+")":"");}
  el("jobState").textContent+=" — "+result.status+(result.status==="needs_evidence"?" — No usable source excerpts were retrieved. Try a narrower topic, retry research, or enter your own reviewed script.":"");
  for(const s of result.sources||[]){
   const details=document.createElement("details"),summary=document.createElement("summary"),p=document.createElement("p");
@@ -189,7 +190,7 @@ action("regenerateVideo",async()=>{
  const source=videoJob.id,n=Number(el("regenerateScene").value);
  if(!Number.isInteger(n)||n<0||n>videoJob.result.scene_count)throw Error("Choose a valid scene number");
  await ensureSaved();
- if(!confirm("Rebuild video using eligible previous visual assets? Narration and final assembly will be rendered again."))return;
+ if(!confirm("Rebuild video using eligible previous visual assets? Eligible standard narration may also be reused; final assembly will run again."))return;
  const j=await api(requireProject()+"/jobs/video?revision="+project.revision+"&source_job="+encodeURIComponent(source)+"&regenerate_scene="+n,"POST");
  await pollVideo(j.id);
 });
