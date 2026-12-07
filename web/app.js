@@ -193,3 +193,20 @@ action("regenerateVideo",async()=>{
  const j=await api(requireProject()+"/jobs/video?revision="+project.revision+"&source_job="+encodeURIComponent(source)+"&regenerate_scene="+n,"POST");
  await pollVideo(j.id);
 });
+
+action("loadChannel",async()=>{
+ const root=el("channelResults");root.replaceChildren();el("channelState").textContent="Loading authorized channel data";
+ try{
+ const start=el("channelStart").value,end=el("channelEnd").value;
+ if(!start||!end||start>end)throw Error("Choose a valid date range");
+ const data=await api("/channel-analytics?"+new URLSearchParams({start,end}));
+ if(!data.measured_analytics)throw Error("Unexpected analytics response");
+ const rows=data.rows;el("channelState").textContent=rows.length?"Measured YouTube Analytics data":"No reported data for this period";
+ if(!rows.length)return;
+ const keys=["day","views","estimatedMinutesWatched","averageViewDuration","subscribersGained","subscribersLost"];
+ const table=document.createElement("table");
+ for(const values of [keys,...rows.map(r=>keys.map(k=>r[k]))]){
+ const tr=document.createElement("tr");for(const value of values){const cell=document.createElement("td");cell.textContent=String(value??"Unavailable");tr.append(cell);}table.append(tr);
+ }root.append(table);
+ }catch(e){el("channelState").textContent=e.message;throw e;}
+});
