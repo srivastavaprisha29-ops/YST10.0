@@ -99,7 +99,15 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
         return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],"format":"landscape","voice_mode":"standard","narration_speed":150,"music":False,"music_level":0.15,**json.loads(row[1])}
     @app.get("/health")
     def health():
-        return {"status":"ok","scope":"local"}
+        import shutil
+        import urllib.request
+        tools={name:bool(shutil.which(name)) for name in ("ffmpeg","ffprobe","espeak-ng")}
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=2) as response:
+                models=[m["name"] for m in json.loads(response.read(1000000)).get("models",[])]
+            reachable=True
+        except (OSError,ValueError,KeyError,TypeError):models=[];reachable=False
+        return {"status":"ok","scope":"local","tools":tools,"ollama_reachable":reachable,"models":models,"research_configured":bool(os.environ.get("YST_USER_AGENT","").strip()),"voice_configured":bool(os.environ.get("YST_VOICE_CONFIG")),"visual_configured":bool(os.environ.get("YST_VISUAL_CONFIG")),"music_configured":bool(os.environ.get("YST_MUSIC_CONFIG"))}
     @app.post("/projects",status_code=201)
     def create(body:ProjectInput):
         pid=uuid.uuid4().hex
