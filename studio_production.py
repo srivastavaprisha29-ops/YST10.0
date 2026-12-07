@@ -6,12 +6,13 @@ import tempfile
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont
 from audio_pipeline import render
+from neural_voice import configured as configured_voice
 from evidence_visuals import select,artwork
 from scene_visuals import configured
 from av_timeline import plan,assemble
 from animation_render import render as animate
 
-def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="documentary",storyboard=None):
+def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="documentary",storyboard=None,voice_mode="standard",speed=150):
     paragraphs=[p.strip() for p in re.split(r"\n\s*\n",script) if p.strip()]
     charts=select(script,evidence)
     scenes=[]
@@ -39,7 +40,12 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="docum
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         work=Path(tmp)/"production";work.mkdir()
         stage("narration")
-        audio=render(scenes,work/"audio")
+        if voice_mode=="neural":
+            voice=configured_voice()
+            if voice is None:raise ValueError("Neural voice requires YST_VOICE_CONFIG")
+            audio=render(scenes,work/"audio",voice="piper",speed=speed,synthesize=voice)
+        elif voice_mode=="standard":audio=render(scenes,work/"audio",speed=speed)
+        else:raise ValueError("Unsupported voice mode")
         timeline=plan(audio,scenes)
         stage("visuals")
         clips=[]
@@ -72,7 +78,7 @@ def produce(script,topic,root,stage=lambda x:None,evidence=None,aesthetic="docum
         subprocess.run(["ffmpeg","-nostdin","-v","error","-xerror","-i",str(work/"video.mp4"),"-f","null","-"],check=True,timeout=900,capture_output=True)
         duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(work/"video.mp4")]))
         if abs(duration-audio["duration_seconds"])>max(.3,.08*len(scenes)): raise ValueError("Video duration mismatch")
-        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"generated_footage_and_evidence_charts" if visual_records else "evidence_charts_and_text_cards","aesthetic":aesthetic,"storyboard_scene_count":len(directions),"generated_count":len(visual_records),"chart_count":sum(bool(s["chart"]) for s in scenes),"audio_review_required":audio["review_required"],"publication_ready":False}
+        result={"duration_seconds":duration,"scene_count":len(scenes),"visual_mode":"generated_footage_and_evidence_charts" if visual_records else "evidence_charts_and_text_cards","aesthetic":aesthetic,"storyboard_scene_count":len(directions),"generated_count":len(visual_records),"chart_count":sum(bool(s["chart"]) for s in scenes),"voice_mode":voice_mode,"narration_speed":speed,"audio_review_required":audio["review_required"],"publication_ready":False}
         (work/"timeline.json").write_text(json.dumps(timeline))
         (work/"visual-evidence.json").write_text(json.dumps([{"scene":i,"chart":s["chart"]} for i,s in enumerate(scenes,1) if s["chart"]]+visual_records))
         (work/"raw.mp4").unlink()
