@@ -65,7 +65,7 @@ if __name__=="__main__":
                 expect(page.locator("#downloadVideo")).to_be_visible(timeout=30000)
                 page.locator("#regenerateScene").fill("0")
                 page.locator("#regenerateVideo").click()
-                expect(page.locator("#videoState")).to_contain_text("reused 1 / 1 visuals",timeout=180000)
+                expect(page.locator("#videoState")).to_contain_text("reused 1 / 1 visuals; reused 1 narration clips",timeout=180000)
                 page.locator("#regenerateScene").fill("1")
                 page.locator("#regenerateVideo").click()
                 expect(page.locator("#videoState")).to_contain_text("reused 0 / 1 visuals",timeout=180000)
