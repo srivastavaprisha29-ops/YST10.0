@@ -7,6 +7,7 @@ from production_jobs import Queue
 from research_pipeline import execute
 from creative_director import direct
 from youtube_intelligence import analyze
+from thumbnail import render as render_thumbnail
 from shorts_render import render as render_short
 from shorts_intelligence import suggest,captions
 import tempfile
@@ -46,6 +47,12 @@ class ProjectInput(BaseModel):
     narration_speed: int=Field(default=150,ge=90,le=220)
     format: Literal["landscape","vertical"]="landscape"
     storyboard: list[SceneDirection]=Field(default_factory=list,max_length=100)
+
+class ThumbnailInput(BaseModel):
+    text: str=Field(min_length=1,max_length=100)
+    prompt: str=Field(default='',max_length=1800)
+    layout: Literal['left','center']='left'
+    ai: bool=False
 
 class ShortInput(BaseModel):
     source_job: str
@@ -173,6 +180,15 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     artifacts=path.parent/"video-jobs"
     def execute_job(job):
         p=job["payload"]
+        if job["kind"]=="thumbnail":
+            queue.stage(job["id"],"thumbnail rendering")
+            artifacts.mkdir(parents=True,exist_ok=True)
+            target=artifacts/(job["id"]+"-"+uuid.uuid4().hex)
+            with tempfile.TemporaryDirectory(dir=artifacts) as tmp:
+                work=Path(tmp)/"thumbnail";work.mkdir()
+                result=render_thumbnail(p["text"],p["prompt"],work/"thumbnail.jpg",p["layout"],p["ai"])
+                work.rename(target)
+            return {**result,"artifact_id":target.name}
         if job["kind"]=="intelligence":
             queue.stage(job["id"],"editorial analysis")
             return analyze(p["topic"],p["script"],p["aesthetic"],model=p["model"])
@@ -226,7 +242,7 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     worker_lock=threading.Lock()
     def drain():
         with worker_lock:
-            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job,"short":execute_job,"highlights":execute_job,"intelligence":execute_job}): pass
+            while queue.work_once({"research":execute_job,"draft":execute_job,"pipeline":execute_job,"video":execute_job,"creative":execute_job,"short":execute_job,"highlights":execute_job,"intelligence":execute_job,"thumbnail":execute_job}): pass
     @app.post("/projects/{pid}/jobs/research",status_code=202)
     def queue_research(pid:str,body:ResearchInput,background:BackgroundTasks):
         p=read(pid)
@@ -237,6 +253,12 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     def queue_draft(pid:str,body:DraftInput,background:BackgroundTasks):
         p=read(pid)
         job=queue.submit(p,"draft",{"topic":p["topic"],"duration_seconds":p["duration_seconds"],**body.model_dump()})
+        background.add_task(drain)
+        return job
+    @app.post("/projects/{pid}/jobs/thumbnail",status_code=202)
+    def queue_thumbnail(pid:str,body:ThumbnailInput,background:BackgroundTasks):
+        p=read(pid)
+        job=queue.submit(p,"thumbnail",body.model_dump())
         background.add_task(drain)
         return job
     @app.post("/projects/{pid}/jobs/intelligence",status_code=202)
@@ -297,8 +319,8 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
     @app.get("/jobs/{jid}/media/{name}")
     def media(jid:str,name:str):
         job=queue.get(jid)
-        if not job or job["kind"] not in ("video","short") or job["status"]!="completed": raise HTTPException(404,"Video unavailable")
-        allowed={"video.mp4":"video.mp4","captions.srt":"audio/captions.srt","audio.json":"audio/audio.json","visual-evidence.json":"visual-evidence.json"}
+        if not job or job["kind"] not in ("video","short","thumbnail") or job["status"]!="completed": raise HTTPException(404,"Video unavailable")
+        allowed={"thumbnail.jpg":"thumbnail.jpg","video.mp4":"video.mp4","captions.srt":"audio/captions.srt","audio.json":"audio/audio.json","visual-evidence.json":"visual-evidence.json"}
         if name not in allowed: raise HTTPException(404,"Unknown artifact")
         root=artifacts.resolve()
         file=(root/job["result"]["artifact_id"]/allowed[name]).resolve()

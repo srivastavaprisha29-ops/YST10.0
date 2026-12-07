@@ -10,7 +10,7 @@ async function api(path,method="GET",body){
 function action(id,fn){el(id).addEventListener("click",async()=>{if(busy)return;busy=true;const buttons=[...document.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);el("status").textContent="Working…";try{await fn();el("status").textContent="Completed";}catch(e){el("status").textContent="Error: "+e.message;}finally{busy=false;buttons.forEach(b=>b.disabled=false);el("apply").disabled=!generated;}});}
 function requireProject(){if(!project)throw Error("Save a project first");return "/projects/"+project.id;}
 let storyboard=[];
-function clearResults(){el("analysisResults").replaceChildren();el("analysisState").textContent="";storyboard=[];creativeJob=null;el("sceneEditor").replaceChildren();el("creativeState").textContent="";videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
+function clearResults(){el("thumbPreview").hidden=true;el("thumbDownload").hidden=true;el("thumbState").textContent="";el("analysisResults").replaceChildren();el("analysisState").textContent="";storyboard=[];creativeJob=null;el("sceneEditor").replaceChildren();el("creativeState").textContent="";videoJob=null;clearVideo();latestJob=null;pipelineResult=null;for(const id of ['jobState','evidenceList','seriesList','originalDraft','correctedDraft','pipelineAudit'])el(id).textContent='';series={};generated=null;for(const id of ["statistics","result","history"])el(id).textContent="";el("sources").value="[]";el("bindings").value="[]";}
 function load(p){project=p;el("transition").value=p.transition||"cut";el("musicEnabled").checked=!!p.music;el("musicLevel").value=p.music_level??0.15;el("voiceMode").value=p.voice_mode||"standard";el("voiceSpeed").value=p.narration_speed||150;el("videoFormat").value=p.format||"landscape";el("topic").value=p.topic;el("duration").value=p.duration_seconds;el("script").value=p.script;el("aesthetic").value=p.aesthetic||"documentary";el("creativeBrief").value=p.creative_brief||"";storyboard=p.storyboard||[];renderScenes(storyboard);}
 async function saveProject(){const body={topic:el("topic").value.trim(),duration_seconds:Number(el("duration").value),script:el("script").value,aesthetic:el("aesthetic").value.trim()||"documentary",creative_brief:el("creativeBrief").value,storyboard:storyboard,transition:el("transition").value,music:el("musicEnabled").checked,music_level:Number(el("musicLevel").value),voice_mode:el("voiceMode").value,narration_speed:Number(el("voiceSpeed").value),format:el("videoFormat").value};if(body.storyboard.length&&body.storyboard.map(s=>s.narration).join("\n\n")!==body.script)body.storyboard=[];if(!body.topic)throw Error("Enter a video topic first");load(await api(project?requireProject()+"?revision="+project.revision:"/projects",project?"PUT":"POST",body));generated=null;pipelineResult=null;await refresh();}
 async function ensureSaved(){if(!project||el("transition").value!==project.transition||el("musicEnabled").checked!==project.music||Number(el("musicLevel").value)!==project.music_level||el("voiceMode").value!==project.voice_mode||Number(el("voiceSpeed").value)!==project.narration_speed||el("videoFormat").value!==project.format||el("topic").value!==project.topic||Number(el("duration").value)!==project.duration_seconds||el("script").value!==project.script||el("aesthetic").value!==project.aesthetic||el("creativeBrief").value!==project.creative_brief)await saveProject();}
@@ -155,7 +155,7 @@ async function pollAnalysis(id){
   const j=await api("/jobs/"+id);el("analysisState").textContent=j.status+" "+(j.error||j.result?.stage||"")+(j.stale?" — older revision":"");
   if(j.status==="failed")throw Error("Editorial analysis failed: "+j.error);
   if(j.status==="completed"){
-   const root=el("analysisResults");root.replaceChildren();
+   const root=el("analysisResults");root.replaceChildren();if(!j.stale){el("thumbPrompt").value=j.result.thumbnail;el("thumbText").value=j.result.titles[0];}
    for(const key of ["titles","thumbnail","audience","hook","pacing","risks"]){
     const h=document.createElement("h3");h.textContent=key;root.append(h);
     for(const value of [].concat(j.result[key])){const p=document.createElement("p");p.textContent=value;root.append(p);}
@@ -170,3 +170,15 @@ action("analyzeVideo",async()=>{await ensureSaved();const j=await api(requirePro
 action("resumeAnalysis",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="intelligence");if(!j)throw Error("No analysis found");await pollAnalysis(j.id);});
 
 action("checkRuntime",async()=>{const h=await api("/health");el("runtimeState").textContent=[...Object.entries(h.tools).map(([k,v])=>k+": "+(v?"available":"missing")),"Ollama: "+(h.ollama_reachable?"reachable":"unreachable"),"Models: "+h.models.join(", "),"Research: "+(h.research_configured?"configured":"missing user agent"),...["voice","visual","music"].map(k=>k+": "+(h[k+"_configured"]?"configuration present (not validated)":"optional configuration missing"))].join("\n");});
+
+async function pollThumbnail(id){
+ for(let i=0;i<300;i++){
+  const j=await api("/jobs/"+id);el("thumbState").textContent=j.status+" "+(j.error||j.result?.stage||"");
+  if(j.status==="failed")throw Error(j.error);
+  if(j.status==="completed"){const url="/jobs/"+id+"/media/thumbnail.jpg";el("thumbPreview").src=url;el("thumbPreview").hidden=false;el("thumbDownload").href=url;el("thumbDownload").hidden=false;return;}
+  await new Promise(r=>setTimeout(r,2000));
+ }
+ throw Error("Thumbnail still processing");
+}
+action("makeThumbnail",async()=>{await ensureSaved();const j=await api(requireProject()+"/jobs/thumbnail","POST",{text:el("thumbText").value,prompt:el("thumbPrompt").value,layout:el("thumbLayout").value,ai:el("thumbAI").checked});await pollThumbnail(j.id);});
+action("resumeThumbnail",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="thumbnail");if(!j)throw Error("No thumbnail found");await pollThumbnail(j.id);});
