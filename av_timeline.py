@@ -20,7 +20,16 @@ def plan(report,scenes,max_shot=6):
     if abs(report["duration_seconds"]-elapsed)>0.001: raise ValueError("Invalid total duration")
     return {"shots":shots,"duration_seconds":elapsed,"timing_basis":"measured_audio","publication_ready":False}
 
-def assemble(report,audio_root,visuals,output):
+def scene_filter(duration,index,count,transition):
+    if transition not in ('cut','fade'):raise ValueError('Unsupported transition')
+    base='scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24'
+    if transition=='fade' and count>1:
+        length=min(0.35,duration/4)
+        if index>1:base+=f',fade=t=in:st=0:d={length:.6f}'
+        if index<count:base+=f',fade=t=out:st={duration-length:.6f}:d={length:.6f}'
+    return base
+
+def assemble(report,audio_root,visuals,output,transition='cut'):
     """One trusted local visual clip per scene; loop or trim to actual speech."""
     root=Path(audio_root).resolve(strict=True);output=Path(output).resolve()
     if output.exists(): raise FileExistsError(output)
@@ -35,7 +44,7 @@ def assemble(report,audio_root,visuals,output):
             with wave.open(str(audio),"rb") as w: duration=w.getnframes()/w.getframerate()
             if not 0<duration<=600 or abs(duration-row["duration_seconds"])>0.001: raise ValueError("Audio duration mismatch")
             part=work/f"{i:03d}.mp4"
-            subprocess.run(["ffmpeg","-nostdin","-v","error","-stream_loop","-1","-i",str(Path(visual).resolve(strict=True)),"-i",str(audio),"-map","0:v:0","-map","1:a:0","-vf","scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","1","-t",str(duration),str(part)],check=True,timeout=900,capture_output=True)
+            subprocess.run(["ffmpeg","-nostdin","-v","error","-stream_loop","-1","-i",str(Path(visual).resolve(strict=True)),"-i",str(audio),"-map","0:v:0","-map","1:a:0","-vf",scene_filter(duration,i,len(visuals),transition),"-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-ac","1","-t",str(duration),str(part)],check=True,timeout=900,capture_output=True)
             parts.append(part.name)
         listing=work/"concat.txt";listing.write_text("".join("file '"+p+"'\n" for p in parts))
         final=work/"final.mp4"
