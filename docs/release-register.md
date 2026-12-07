@@ -22,3 +22,24 @@ PR29 merged; PR10 closed as superseded; no open PRs at audit.
 Planned automated MVP integration is complete at the cited engineering baseline. This is not a verified product release. Do not publish a stable release until live acceptance succeeds. Fix defects discovered during activation rather than adding speculative scope.
 Follow docs/local-acceptance.md; run python local_preflight.py. Obtain hardware specifications before selecting video or neural voice models. No paid API required for baseline. The local unauthenticated API must not be exposed publicly.
 No numerical completion percentage or six-hour throughput claim is supported by current evidence.
+
+
+## Expanded product scope (December 2026)
+The original MVP completion designation does not certify the expanded studio. Main baseline 7617be640153c4511517f5b45bf9e038f60df35b includes PR41. PR40 and PR41 branch CI passed before merge. PR42 remains a release candidate; see its current checks rather than assuming success.
+
+| Requirement | Implementation | Remaining acceptance |
+|---|---|---|
+| Dark studio and creative direction | Integrated | Human usability and live model review |
+| Factual research recovery | PR42 candidate | CI and live evidence recovery |
+| Explicit fictional writing | PR42 candidate | CI and real model output |
+| Storyboard and aesthetic controls | Integrated | Representative multi-scene visual quality |
+| Neural voice and AI visuals | Configurable local adapters | Real model activation, rights and quality |
+| Shorts and thumbnails | Integrated | Expanded browser checks and human review |
+| Editorial intelligence | Integrated | Live model quality; not measured channel analytics |
+| Authorized channel analytics | Outstanding | User authorization and actual API integration |
+| Selective visual and standard audio reuse | Integrated | Fixture browser checks passed; live model and cache invalidation review |
+| Production timing | Integrated | Representative hardware measurements |
+| 360 finished minutes/day | Unverified target | Sustained end-to-end benchmark |
+| Stable release | Not certified | All blocking acceptance gates |
+
+Use docs/live-acceptance.md for the expanded scope. Do not expose the local API publicly. Do not claim production readiness from mocked AI tests.
