@@ -20,6 +20,7 @@ def fixture(*args,**kwargs):
 if __name__=="__main__":
     os.environ["YST_USER_AGENT"]="YST CI fixture"
     app_backend.execute=fixture
+    app_backend.draft_fiction=lambda *a,**k:{'status':'fiction_review_required','fictional':True,'script':'A fictional city dreamed beneath the moon.','sources':[],'series':{},'publication_ready':False}
     with tempfile.TemporaryDirectory() as tmp:
         app=app_backend.create_app(Path(tmp)/"db.sqlite")
         server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",port=18765,log_level="warning"))
@@ -78,6 +79,22 @@ if __name__=="__main__":
                 probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-of","json",short_download.value.path()]))
                 stream=next(s for s in probe["streams"] if s["codec_type"]=="video")
                 assert (stream["width"],stream["height"])==(720,1280)
+                page.locator("#thumbText").fill("Fixture thumbnail")
+                page.locator("#makeThumbnail").click()
+                expect(page.locator("#thumbState")).to_contain_text("completed",timeout=30000)
+                with page.expect_download() as thumb:
+                    page.locator("#thumbDownload").click()
+                from PIL import Image
+                with Image.open(thumb.value.path()) as im:
+                    assert im.size==(1280,720) and im.format=="JPEG"
+                page.locator("#new").click()
+                page.locator("#topic").fill("Fiction fixture")
+                page.locator("#duration").fill("15")
+                page.locator("#contentMode").select_option("fiction")
+                page.locator("#pipeline").click()
+                expect(page.locator("#jobState")).to_contain_text("fiction_review_required",timeout=30000)
+                page.locator("#useOriginal").click()
+                expect(page.locator("#script")).to_have_value("A fictional city dreamed beneath the moon.")
                 assert not errors,errors
                 browser.close()
         finally:

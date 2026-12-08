@@ -50,12 +50,15 @@ def normalize(records):
             key="https://doi.org/"+parsed.path.strip("/").lower()
         provider=record.get("provider","unknown")
         if key in result:
-            result[key]["providers"]=sorted(set(result[key]["providers"]+[provider]))
-            continue
+            providers=sorted(set(result[key]["providers"]+[provider]))
+            if result[key]["excerpt"].strip() or not record.get("excerpt","").strip():
+                result[key]["providers"]=providers
+                continue
+        else:providers=[provider]
         excerpt=record.get("excerpt","")
         if not isinstance(excerpt,str):
             raise ValueError("Invalid excerpt")
-        result[key]={"id":hashlib.sha256(key.encode()).hexdigest()[:24],"url":key,"title":title,"excerpt":excerpt,"source_type":record.get("source_type","unknown"),"publisher":record.get("publisher","unknown"),"providers":[provider],"evidence_scope":record.get("evidence_scope","excerpt" if excerpt else "metadata_only"),"review_status":"unverified","retrieved_at":datetime.now(timezone.utc).isoformat(),"excerpt_sha256":hashlib.sha256(excerpt.encode()).hexdigest(),"revision":record.get("revision"),"published_date":record.get("published_date")}
+        result[key]={"id":hashlib.sha256(key.encode()).hexdigest()[:24],"url":key,"title":title,"excerpt":excerpt,"source_type":record.get("source_type","unknown"),"publisher":record.get("publisher","unknown"),"providers":providers,"evidence_scope":record.get("evidence_scope","excerpt" if excerpt else "metadata_only"),"review_status":"unverified","retrieved_at":datetime.now(timezone.utc).isoformat(),"excerpt_sha256":hashlib.sha256(excerpt.encode()).hexdigest(),"revision":record.get("revision"),"published_date":record.get("published_date")}
     return list(result.values())
 
 def discover(topic,limit,agent,adapters=None):
