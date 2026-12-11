@@ -1,5 +1,6 @@
 """Local-first project API. Not intended for public multi-user deployment."""
 import json
+import logging
 import threading
 from studio_production import produce as produce_video
 import os
@@ -86,7 +87,16 @@ class DraftInput(BaseModel):
     sources: list[dict]=Field(max_length=100)
     model: str=Field(default="qwen2.5:7b",max_length=100)
 
+class CallbackLogFilter(logging.Filter):
+    def filter(self,record):
+        if "/channel-auth/callback" in record.getMessage():
+            record.msg="OAuth callback request (redacted)"
+            record.args=()
+        return True
+
 def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run,drafter=produce):
+    logger=logging.getLogger('uvicorn.access')
+    if not any(isinstance(f,CallbackLogFilter) for f in logger.filters):logger.addFilter(CallbackLogFilter())
     path=Path(db_path)
     path.parent.mkdir(parents=True,exist_ok=True)
     providers={"world_bank":world_bank,"imf":imf} if providers is None else providers
