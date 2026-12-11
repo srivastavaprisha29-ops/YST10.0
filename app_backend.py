@@ -122,6 +122,10 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             row=db.execute("SELECT revision,body FROM projects WHERE id=?",(pid,)).fetchone()
         if row is None: raise HTTPException(404,"Project not found")
         return {"id":pid,"revision":row[0],"aesthetic":"documentary","creative_brief":"","storyboard":[],"format":"landscape","voice_mode":"standard","narration_speed":150,"transition":"cut","music":False,"music_level":0.15,**json.loads(row[1])}
+    @app.get("/media-readiness")
+    def media_readiness():
+        from media_readiness import report
+        return report()
     @app.get("/health")
     def health():
         import shutil
