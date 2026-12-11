@@ -212,3 +212,6 @@ action("loadChannel",async()=>{
  }root.append(table);
  }catch(e){el("channelState").textContent=e.message;throw e;}
 });
+
+action("connectChannel",async()=>{const data=await api("/channel-auth/start","POST",{});const url=new URL(data.url);if(url.origin!=="https://accounts.google.com")throw Error("Unexpected authorization destination");location.assign(url.href);});
+action("disconnectChannel",async()=>{await api("/channel-auth/disconnect","POST",{});el("channelResults").replaceChildren();el("channelState").textContent="Interactive authorization disconnected; configured environment credentials may remain active.";});
