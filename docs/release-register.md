@@ -43,3 +43,8 @@ The original MVP completion designation does not certify the expanded studio. Ma
 | Stable release | Not certified | All blocking acceptance gates |
 
 Use docs/live-acceptance.md for the expanded scope. Do not expose the local API publicly. Do not claim production readiness from mocked AI tests.
+
+## Consolidation checkpoint
+Main baseline 7c153a22b2877626be4f9c03094f7699a1091f2f includes PR42, PR44–48. PR43 closed as superseded. No open PRs at audit. PR48 candidate unit and media CI passed (48889600446, 48889600469); post-merge CI pending at checkpoint.
+
+The expanded studio has integrated factual recovery, fictional generation, optional channel analytics and local OAuth, media readiness and read-only production benchmarking. This supersedes the stale candidate statuses above. Remaining gates: real local model activation; factual accuracy, visual and audio quality, rights review; actual browser workflows; optional live channel consent; cache correctness and sustained end-to-end performance. No stable release certified. Follow docs/media-activation.md and docs/live-acceptance.md. Run python production_acceptance.py after completed renders; its metrics exclude research and review and do not certify daily capacity. Fix defects discovered in acceptance before release.
