@@ -172,7 +172,7 @@ async function pollAnalysis(id){
 action("analyzeVideo",async()=>{await ensureSaved();const j=await api(requireProject()+"/jobs/intelligence","POST",{model:el("model").value});await pollAnalysis(j.id);});
 action("resumeAnalysis",async()=>{const jobs=await api(requireProject()+"/jobs");const j=jobs.find(x=>x.kind==="intelligence");if(!j)throw Error("No analysis found");await pollAnalysis(j.id);});
 
-action("checkRuntime",async()=>{const h=await api("/health");el("runtimeState").textContent=[...Object.entries(h.tools).map(([k,v])=>k+": "+(v?"available":"missing")),"Ollama: "+(h.ollama_reachable?"reachable":"unreachable"),"Models: "+h.models.join(", "),"Research: "+(h.research_configured?"configured":"missing user agent"),...["voice","visual","music"].map(k=>k+": "+(h[k+"_configured"]?"configuration present (not validated)":"optional configuration missing"))].join("\n");});
+action("checkRuntime",async()=>{const h=await api("/health");const m=await api("/media-readiness");el("runtimeState").textContent=[...Object.entries(h.tools).map(([k,v])=>k+": "+(v?"available":"missing")),"Ollama: "+(h.ollama_reachable?"reachable":"unreachable"),"Models: "+h.models.join(", "),"Research: "+(h.research_configured?"configured":"missing user agent"),"Voice: "+m.voice.status.replaceAll("_"," "),"Visual: "+m.visual.status.replaceAll("_"," "),"Music: "+(h.music_configured?"configuration present":"optional configuration missing"),"Actual AI generation: not verified by readiness check"].join("\n");});
 
 async function pollThumbnail(id){
  for(let i=0;i<300;i++){
