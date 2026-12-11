@@ -11,6 +11,9 @@ from youtube_intelligence import analyze
 from thumbnail import render as render_thumbnail
 from channel_analytics import report as channel_report
 from youtube_auth import TokenProvider
+from youtube_consent import Consent
+from fastapi import Request
+from fastapi.responses import RedirectResponse
 from shorts_render import render as render_short
 from shorts_intelligence import suggest,captions
 import tempfile
@@ -142,9 +145,25 @@ def create_app(db_path="output/projects.sqlite3",providers=None,investigator=run
             if not changed: raise HTTPException(409,"Project revision conflict")
         return read(pid)
     channel_tokens=TokenProvider()
+    channel_consent=Consent(os.environ)
+    @app.post('/channel-auth/start')
+    def channel_start(request:Request):
+        if request.headers.get('origin')!='http://127.0.0.1:8000':raise HTTPException(403,'Local origin required')
+        try:return {'url':channel_consent.start()}
+        except ValueError:raise HTTPException(503,'Configure local OAuth client first')
+    @app.get('/channel-auth/callback')
+    def channel_callback(state:str='',code:str=''):
+        try:channel_consent.finish(state,code)
+        except (OSError,ValueError,KeyError,TypeError):raise HTTPException(400,'Channel authorization failed')
+        return RedirectResponse('/#channelAnalytics',status_code=303,headers={'Referrer-Policy':'no-referrer','Cache-Control':'no-store'})
+    @app.post('/channel-auth/disconnect')
+    def channel_disconnect(request:Request):
+        if request.headers.get('origin')!='http://127.0.0.1:8000':raise HTTPException(403,'Local origin required')
+        channel_consent.disconnect()
+        return {'disconnected':True}
     @app.get("/channel-analytics")
     def analytics(start:str,end:str):
-        try:token=channel_tokens.access()
+        try:token=channel_consent.access() or channel_tokens.access()
         except (OSError,ValueError,KeyError,TypeError):raise HTTPException(503,"Channel authorization unavailable; check local configuration")
         if not token:raise HTTPException(503,"Channel authorization is not configured")
         try:return channel_report(token,start,end)
